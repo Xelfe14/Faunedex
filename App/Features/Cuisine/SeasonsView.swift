@@ -276,7 +276,7 @@ struct SeasonBadge: View {
 }
 
 /// What each season icon means, as the icons themselves with a word each.
-struct SeasonLegend: View {
+struct SeasonIconLegend: View {
     var body: some View {
         FlowRow(spacing: 10) {
             ForEach(SeasonStatus.allCases, id: \.self) { status in

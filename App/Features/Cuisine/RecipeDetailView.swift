@@ -200,7 +200,7 @@ struct RecipeDetailView: View {
             }
         } footer: {
             if recipe.ingredients.contains(where: { FoodCatalog.match($0.name)?.produce != nil }) {
-                SeasonLegend()
+                SeasonIconLegend()
             }
         }
     }
