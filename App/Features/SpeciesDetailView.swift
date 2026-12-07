@@ -92,9 +92,6 @@ struct SpeciesDetailView: View {
                         }
                     }
                 }
-                Text("Appui long sur un passage pour le copier ou le retirer.")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(14)
@@ -255,8 +252,7 @@ struct SpeciesDetailView: View {
             Label("Aire de répartition", systemImage: "globe.europe.africa.fill")
                 .font(Theme.display(16)).foregroundStyle(accent)
             if species.rangeCountries.isEmpty {
-                Text("Répartition en cours de chargement…")
-                    .font(.caption).foregroundStyle(.secondary)
+                ProgressView()
             } else {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 6, alignment: .leading)],
                           alignment: .leading, spacing: 6) {

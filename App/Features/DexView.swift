@@ -41,9 +41,6 @@ struct DexView: View {
                 if speciesInRealm.isEmpty {
                     EmptyStateView(
                         title: realm == .animal ? "Aucun animal" : "Aucune plante",
-                        message: realm == .animal
-                            ? "Photographiez un animal pour ouvrir votre collection."
-                            : "Photographiez une plante pour ouvrir votre collection.",
                         systemImage: realm == .animal ? "pawprint" : "leaf"
                     )
                 } else {
@@ -116,9 +113,11 @@ struct DexView: View {
     }
 
     private var noMatches: some View {
-        Text("Aucune espèce ne correspond à ces filtres.")
-            .font(.subheadline).foregroundStyle(.secondary)
+        Image(systemName: "line.3.horizontal.decrease.circle")
+            .font(.largeTitle)
+            .foregroundStyle(.tertiary)
             .padding(.top, 40)
+            .accessibilityLabel("Aucune espèce ne correspond")
     }
 }
 

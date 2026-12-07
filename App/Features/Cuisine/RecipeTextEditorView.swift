@@ -98,26 +98,16 @@ private struct FormatHelpView: View {
         NavigationStack {
             List {
                 Section {
-                    Text("Écrivez comme vous voulez. L'application reconnaît quelques repères simples et se débrouille avec le reste.")
-                        .font(.subheadline)
-                }
-                Section("Les repères") {
-                    help("# Titre du plat", "La première ligne, précédée d'un dièse.")
-                    help("Pour 4 personnes · Préparation 20 min · Cuisson 35 min",
-                         "Une ligne de repères, séparés par des points médians.")
-                    help("## Ingrédients", "Puis une ligne par ingrédient, commençant par un tiret.")
-                    help("## Préparation", "Puis les étapes numérotées, une par ligne.")
-                    help("## Mes notes", "Vos remarques. Elles restent les vôtres.")
-                }
-                Section {
-                    help("150 g de sucre", "Quantité, unité, ingrédient.")
-                    help("6 pommes (Reine des reinettes)", "Sans unité pour ce qui se compte. La parenthèse est une précision.")
-                    help("2 c. à soupe d'huile d'olive", "Les cuillères s'écrivent comme ça.")
-                    help("3. Laisser reposer. (20 min)", "Une durée entre parenthèses à la fin d'une étape.")
-                } header: {
-                    Text("Écrire une quantité")
-                } footer: {
-                    Text("Si vous collez une recette en tasses, en onces ou en Fahrenheit, elle est convertie en grammes, millilitres et degrés Celsius à l'enregistrement.")
+                    example("# Tarte Tatin")
+                    example("Pour 4 personnes · Préparation 20 min · Cuisson 35 min")
+                    example("## Ingrédients")
+                    example("- 150 g de sucre")
+                    example("- 6 pommes (Reine des reinettes)")
+                    example("- 2 c. à soupe d'huile d'olive")
+                    example("## Préparation")
+                    example("1. Faire un caramel.")
+                    example("2. Laisser reposer. (20 min)")
+                    example("## Mes notes")
                 }
             }
             .navigationTitle("Comment écrire")
@@ -130,13 +120,10 @@ private struct FormatHelpView: View {
         }
     }
 
-    private func help(_ example: String, _ explanation: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(example)
-                .font(.system(size: 13, weight: .medium, design: .monospaced))
-                .foregroundStyle(Theme.cuisine)
-            Text(explanation).font(.caption).foregroundStyle(.secondary)
-        }
-        .padding(.vertical, 2)
+    private func example(_ line: String) -> some View {
+        Text(line)
+            .font(.system(size: 13, weight: .medium, design: .monospaced))
+            .foregroundStyle(Theme.cuisine)
+            .padding(.vertical, 2)
     }
 }

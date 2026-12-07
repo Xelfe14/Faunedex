@@ -111,21 +111,17 @@ struct AnalysisView: View {
 
     @ViewBuilder private var pending: some View {
         if !keys.hasGeminiKey {
-            Label("Ajoutez votre clé Gemini dans Réglages (la roue dentée en haut à droite) : la photo sera identifiée ensuite.",
-                  systemImage: "key.fill")
+            Label("Clé Gemini : Réglages", systemImage: "key.fill")
                 .foregroundStyle(.orange)
         } else if !connectivity.isOnline {
-            Label("Hors ligne : la photo est enregistrée et sera identifiée au retour du réseau.",
-                  systemImage: "wifi.slash")
+            Label("Hors ligne · photo gardée", systemImage: "wifi.slash")
         } else {
             HStack(spacing: 12) {
-                ProgressView()
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Identification en cours…").font(.headline)
-                    Text("Gemini examine la photo, puis l'espèce est complétée (nom, statut, répartition).")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
+                Image(systemName: "sparkle.magnifyingglass")
+                    .font(.title2)
+                    .foregroundStyle(Theme.brand)
+                    .symbolEffect(.pulse, options: .repeating)
+                Text("Identification…").font(.headline)
             }
         }
     }
@@ -134,9 +130,6 @@ struct AnalysisView: View {
         Label("À vérifier", systemImage: "questionmark.circle.fill")
             .font(.headline)
             .foregroundStyle(.orange)
-        Text("L'identification n'est pas certaine. Choisissez l'espèce qui correspond, ou demandez une analyse plus poussée.")
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
         let options = scan.candidates(for: sighting)
         ForEach(Array(options.enumerated()), id: \.offset) { _, candidate in
             Button {
@@ -172,9 +165,6 @@ struct AnalysisView: View {
         Label("Identification impossible", systemImage: "exclamationmark.triangle.fill")
             .font(.headline)
             .foregroundStyle(.orange)
-        Text("Vérifiez la connexion, puis relancez l'analyse.")
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
         deeperLookButton
     }
 

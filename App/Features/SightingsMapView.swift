@@ -27,11 +27,7 @@ struct SightingsMapView: View {
         NavigationStack {
             Group {
                 if located.isEmpty {
-                    EmptyStateView(
-                        title: "Aucune observation localisée",
-                        message: "Vos photos apparaîtront ici, à l'endroit exact où vous les avez prises.",
-                        systemImage: "map"
-                    )
+                    EmptyStateView(title: "Aucune observation localisée", systemImage: "map")
                     .canvasBackground()
                 } else {
                     Map(selection: $selected) {

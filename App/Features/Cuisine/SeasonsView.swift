@@ -79,12 +79,11 @@ struct SeasonsView: View {
             }
 
             if groups.isEmpty {
-                ContentUnavailableView("Rien ne correspond", systemImage: "leaf",
-                                       description: Text("Changez de mois ou de filtre."))
+                ContentUnavailableView("Rien ne correspond", systemImage: "leaf")
                     .padding(.top, 40)
             }
 
-            Text("Saison en France : calendrier de l'ADEME (Impact CO2), complété par celui d'Interfel, l'interprofession des fruits et légumes frais. Europe du Sud, imports et origines : estimation indicative. Empreinte par kilo : Agribalyse 3.2 (ADEME). Chaque fiche indique ses sources.")
+            Text("ADEME (Impact CO2, Agribalyse 3.2) · Interfel")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .padding()
@@ -109,7 +108,7 @@ struct SeasonsView: View {
             .pickerStyle(.segmented)
 
             Toggle(isOn: $onlySeasonal) {
-                Text("Seulement ce qui est de saison en \(SeasonCalendar.monthName(month))")
+                Label("De saison", systemImage: "leaf.fill")
                     .font(.subheadline)
             }
 
@@ -271,6 +270,19 @@ struct SeasonBadge: View {
             HStack(spacing: 4) {
                 configuration.icon
                 if showsTitle { configuration.title }
+            }
+        }
+    }
+}
+
+/// What each season icon means, as the icons themselves with a word each.
+struct SeasonLegend: View {
+    var body: some View {
+        FlowRow(spacing: 10) {
+            ForEach(SeasonStatus.allCases, id: \.self) { status in
+                Label(SeasonSummary.shortLabel(status), systemImage: SeasonSummary.symbol(status))
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(Theme.seasonInk(status))
             }
         }
     }

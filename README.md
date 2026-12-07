@@ -12,20 +12,22 @@ species **anywhere** unlocks it across **every European country in its natural r
 
 **Cuisine** is a recipe bank. Ask Gemini for a dish and get it back with a real photograph, its
 ingredients, and step-by-step instructions, with every amount in grams, millilitres and degrees
-Celsius. Then make it yours: add your own notes, delete what you do not want, rescale it for a
-different table, or rewrite the whole thing as free text.
+Celsius; ask for something general ("6 alternatives de sandwich végétarien") and get dishes to
+choose from first. Or tell a recipe you just cooked out loud: Gemini writes it down and asks only
+what it can't do without. Then make it yours: add your own notes, delete what you do not want,
+rescale it for a different table, or rewrite the whole thing as free text.
 
 **Saisons**, inside Cuisine, is the year as a fresque: 88 fruits and vegetables (ADEME's 76, completed from Interfel's calendar), twelve
 months across, coloured by where it comes from each month seen from Paris (France, Southern Europe,
 or far away). Every recipe shows its carbon footprint, flags the ingredients that are out of season,
 and can ask Gemini for a lower-impact version. Asking for a recipe cooks with the season by default.
 
-**Savoirs** is a deck of knowledge cards. Ask Gemini about anything ("pourquoi le ciel est bleu", "la
-bataille de Marignan", "sérendipité") and get a card back: the sentence to remember, a short
-explanation, the points to retain, a review question with its answer, and a picture and link from
-Wikipedia. A word always comes with its definition and its etymology. Or write the card yourself.
-Cards are shelved in categories you name, decorate and order yourself, and come back as flashcards on
-a spaced-repetition schedule.
+**Savoirs** is a deck of knowledge cards made from conversations. Ask a teacher about anything
+("pourquoi le ciel est bleu", "la bataille de Marignan", "sérendipité") and keep talking; select the
+passages you like and send each to the card, to the question or to the answer of its flashcard.
+Gemini links what you kept into one fluid text, adding nothing of its own. A word always comes with
+its etymology. Cards are shelved in categories you name, decorate and order yourself, and come back
+as flashcards on a spaced-repetition schedule.
 
 Native SwiftUI · SwiftData + iCloud · offline-first · French throughout.
 
@@ -44,10 +46,10 @@ Flaunedex/
 │  │   ├─ Cuisine/            Recipe units, prompt + schema, text format, dish photos,
 │  │   │   ├─ Saisons/          the seasonal calendar (generated from ADEME and Interfel data)
 │  │   │   └─ Impact/           ingredient matching and recipe carbon footprints
-│  │   ├─ Savoirs/            Knowledge card schema + prompt, parser, review scheduler
+│  │   ├─ Savoirs/            The teacher, the card written from kept passages, review scheduler
 │  │   ├─ Media/              EXIF GPS tagging, and the GPS-free copy sent to Gemini
 │  │   └─ Networking/
-│  └─ Tests/FlaunedexCoreTests/  249 tests, run with `swift test` (no Xcode needed)
+│  └─ Tests/FlaunedexCoreTests/  300 tests, run with `swift test` (no Xcode needed)
 ├─ App/                      The iOS app (SwiftUI, SwiftData, AVFoundation, MapKit, CloudKit)
 │  ├─ FlaunedexApp.swift
 │  ├─ Persistence/           SwiftData models (Species, Sighting, Recipe, KnowledgeCard)
@@ -106,12 +108,13 @@ Wikimedia images) so you can explore the UI immediately:
 xcrun simctl launch booted com.taddeocarpinelli.flaunedex -seedSampleData
 ```
 
-That seeds four species, three recipes and four knowledge cards, with live Wikimedia images.
+That seeds four species, three recipes and four knowledge cards (the first with its conversation and
+kept passages), with live Wikimedia images.
 
 Add `-previewSpeciesDetail` or `-previewRecipeDetail` to open a card directly, or `-previewScreen`
 with one of `nature cuisine savoirs reviser pastille` (the whole app, switcher included) or `faune
-flore carte sans-position journal stats decouvertes reglages demander saisons produit impact fiches
-fiche apprendre rubriques nouvelle-rubrique` (one screen) to jump to it. Set these under **Product → Scheme → Edit Scheme → Arguments** to
+flore carte sans-position journal stats decouvertes reglages demander propositions dictee dictee-vide
+saisons produit impact fiches fiche apprendre rubriques nouvelle-rubrique` (one screen) to jump to it. Set these under **Product → Scheme → Edit Scheme → Arguments** to
 use them from Xcode. They are compiled out of Release builds.
 
 In Xcode:
@@ -202,35 +205,57 @@ Offline, the capture is saved immediately and the whole pipeline runs later when
    text round trips: what you type parses straight back into the structured recipe, and the card
    stops crediting the model.
 
+**A general request comes back as a choice.** When the request is a kind of dish or a vague wish
+("un sandwich végétarien", "quelque chose avec des courgettes") or asks for alternatives, the answer
+is a list of precise, distinct dishes with a sentence and a time each, as many as asked for ("montre-moi
+6 alternatives"; four otherwise, ten at most). Tapping one writes its recipe for the same eaters and
+constraints. A precise dish still comes back as its recipe straight away.
+
+**A dictated recipe** (the microphone in Recettes, or *Dicter une recette*) is recorded on the phone
+as 16 kHz mono AAC and sent to Gemini as audio, with what was said before. The prompt teaches it oral
+recipe structure: « ingrédients : moutarde, crème fraîche, parmesan, riz » is a list, « première
+étape », « ensuite », « tu prends… », « tu mets… » open steps, hesitations and self-corrections are
+dropped, numbers said in words become quantities, and an ingredient met only in a step joins the
+list. It asks at most three short questions, and only about what is needed to cook the dish again
+(the amount of a main ingredient, a time or temperature, the number of people); never about salt or
+seasoning. The questions are shown and read aloud in French (the speaker button mutes them), and
+answered by voice or typed. The recipe is saved as written by you.
+
 Rescaling rounds the way a kitchen does: counted things (apples, pastry sheets) become whole
 numbers, spoons round to halves, and weights and volumes get cookbook rounding. Cooking times are
 never scaled, because doubling a batch does not double its baking time.
 
 ---
 
-## How a knowledge card works (one ask)
+## How a knowledge card works (one conversation)
 
-1. **Gemini** (same model, same key) returns a structured card: title, one of your categories, the one
-   sentence to remember (for a word, its definition), the etymology, an explanation in short
-   paragraphs, three to five points to retain, a review question and its answer, an optional
-   anecdote, and the title of the matching French Wikipedia article. The etymology is required when
-   the subject is a word or an expression to define (a single word, "définition de…", "que veut
-   dire…", a quoted expression), and given for other subjects when it sheds light on the meaning. The prompt forbids invented dates, figures and quotations, and asks for uncertainty to be
-   stated rather than settled. Two depths: *l'essentiel* (about 120 words) or *approfondi* (about 350).
-2. **Picture and link** come from that Wikipedia article, through the same lookup as dish photos, with
-   the Commons licence credited. The article is the card's "en savoir plus", never its claimed source.
-3. **Then it is yours**: rewrite any field, add notes, star it, move it to another category from its
-   chip, or ask Gemini to amend it ("plus simple", "ajoute l'étymologie"). A card edited by hand stops
-   crediting the model.
-4. **Categories are yours too.** A new collection starts with eleven (Sciences, Histoire…); rename
+1. **Apprendre is a conversation** with a teacher (same model, same key): plain short paragraphs,
+   the main idea first, sentences that stand on their own so a passage taken out keeps its sense.
+   Asked what a word means, it adds a paragraph on its etymology. The prompt forbids invented dates,
+   figures and quotations, and asks for uncertainty to be stated rather than settled. Each answer
+   goes back to Gemini with its thought signature, as Gemini 4 requires in a conversation.
+2. **You keep what you like.** Select a passage of an answer: the menu offers **Fiche**, **Question**
+   and **Réponse**, each marked in its colour in the conversation (yellow, purple, green). The icon
+   under an answer keeps the whole answer for the card. A bar at the top shows the card filling up.
+3. **Gemini writes the card from your passages only**: it links the Fiche passages into a short fluid
+   text, keeping their words and adding no information; turns the Question passages into one question
+   about the main idea, never a detail; links the Réponse passages into the answer; and picks a title,
+   one of your categories (unless you chose it) and the etymology from the conversation. It runs a
+   moment after the last passage kept, so several in a row cost one call. A passage swiped away from
+   the card is taken out and the card rewritten.
+4. **The card** is its picture (the lead image of the matching Wikipedia article, credited), its text,
+   the etymology, a flashcard that turns when tapped, the passages, and the conversation, which picks
+   up where it was. Rewrite it by hand, star it, or move it to another category from its chip.
+5. **Categories are yours too.** A new collection starts with eleven (Sciences, Histoire…); rename
    them, change their icon, reorder them, delete them (their cards move to Divers) or add your own,
    from **Gérer les rubriques** under the cards or from any category picker. Gemini is offered your
    categories by name, as a closed list, so a card always lands on one of your shelves. Cards point to
    a category by a stable key, so renaming one moves nothing.
-5. **Review** is a Leitner schedule: *Je sais* moves a card to the next box (1, 3, 7, 14, 30, 60, then
+6. **Review** is a Leitner schedule: *Je sais* moves a card to the next box (1, 3, 7, 14, 30, 60, then
    120 days), *Facile* skips one, *À revoir* sends it back to the start and brings it back at the end
    of the same session. Due dates fall at the start of a day, so a card reviewed at 23:00 is due the
    morning it is scheduled for. Free practice runs through every card without touching the schedule.
+   A conversation with nothing kept yet is not reviewed.
 
 ---
 

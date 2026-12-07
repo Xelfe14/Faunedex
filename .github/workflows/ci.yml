@@ -133,7 +133,7 @@ jobs:
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/Flaunedex.app
           # No permission alert over the capture screen.
-          for service in camera location; do
+          for service in camera location microphone; do
             xcrun simctl privacy "$UDID" grant "$service" com.taddeocarpinelli.flaunedex || true
           done
           mkdir -p screenshots
@@ -144,10 +144,14 @@ jobs:
             sleep 7
             xcrun simctl io "$UDID" screenshot "screenshots/$name.png"
           }
-          shoot 1-capture -previewScreen capture
-          shoot 2-analyse -previewScreen analyse
-          shoot 3-discussion -previewScreen discussion
-          shoot 4-pastille -previewScreen pastille
+          shoot 1-apprendre -previewScreen apprendre
+          shoot 2-fiche -previewScreen fiche
+          shoot 3-reviser -previewScreen reviser
+          shoot 4-demander -previewScreen demander
+          shoot 5-propositions -previewScreen propositions
+          shoot 6-dictee -previewScreen dictee
+          shoot 7-dictee-vide -previewScreen dictee-vide
+          shoot 8-discussion -previewScreen discussion
 
       - name: Keep the screenshots
         if: always()

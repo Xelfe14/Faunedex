@@ -16,6 +16,7 @@ final class RecipeStore {
     private let context: ModelContext
     private let keys: APIKeys
     private let generator = RecipeGenerationService()
+    private let dictation = RecipeDictationService()
     private let dishPhotos = DishPhotoService()
     private let images = PhotoStore(folder: "Recipes")
 
@@ -64,16 +65,68 @@ final class RecipeStore {
             lastError = message
             throw RecipeError.network(message)
         }
+        return await keep(draft, prompt: request.query)
+    }
 
-        let recipe = Recipe(title: draft.title, source: .gemini)
+    /// What asking returned: the recipe of a precise dish, already saved, or
+    /// dishes to choose from for a general request.
+    enum Outcome {
+        case recipe(Recipe)
+        case proposals([RecipeProposal])
+    }
+
+    /// Ask, letting a general request ("6 sandwichs végétariens") come back as
+    /// a choice of dishes. Picking one is a `generate` for that dish.
+    func ask(request: RecipeRequest) async throws -> Outcome {
+        guard keys.hasGeminiKey else { throw RecipeError.noKey }
+        isWorking = true
+        lastError = nil
+        defer { isWorking = false }
+
+        let answer: RecipeAnswer
+        do {
+            answer = try await generator.answer(request: request, apiKey: keys.geminiKey)
+        } catch {
+            let message = Self.frenchMessage(for: error)
+            lastError = message
+            throw RecipeError.network(message)
+        }
+        switch answer {
+        case .proposals(let proposals):
+            return .proposals(proposals)
+        case .recipe(let draft):
+            return .recipe(await keep(draft, prompt: request.query))
+        }
+    }
+
+    private func keep(_ draft: RecipeDraft, prompt: String, source: Recipe.Source = .gemini) async -> Recipe {
+        let recipe = Recipe(title: draft.title, source: source)
         recipe.apply(draft)
-        recipe.originalPrompt = request.query
+        recipe.originalPrompt = prompt
         recipe.sortIndex = nextSortIndex()
         context.insert(recipe)
         save()
 
         await attachPhoto(to: recipe, query: draft.photoQuery ?? draft.title)
         return recipe
+    }
+
+    // MARK: A recipe told out loud
+
+    /// Send what the cook just said (a recording, or typed text) with the
+    /// exchanges so far. The answer is questions, or the written recipe.
+    func dictate(_ message: RecipeDictation.Message, after previous: [DictationExchange]) async throws -> DictationResult {
+        guard keys.hasGeminiKey else { throw RecipeError.noKey }
+        do {
+            return try await dictation.send(previous: previous, message: message, apiKey: keys.geminiKey)
+        } catch {
+            throw RecipeError.network(Self.frenchMessage(for: error))
+        }
+    }
+
+    /// Keep a dictated recipe: the cook's own, so marked as written by them.
+    func saveDictated(_ draft: RecipeDraft, said: [DictationExchange]) async -> Recipe {
+        await keep(draft, prompt: said.map(\.said).joined(separator: "\n"), source: .manual)
     }
 
     /// Ask for a change to a recipe that already exists, sending the current

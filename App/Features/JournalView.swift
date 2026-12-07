@@ -19,11 +19,7 @@ struct JournalView: View {
     var body: some View {
         Group {
             if sightings.isEmpty {
-                EmptyStateView(
-                    title: "Journal vide",
-                    message: "Chaque observation s'ajoutera ici, jour après jour.",
-                    systemImage: "book.closed"
-                )
+                EmptyStateView(title: "Journal vide", systemImage: "book.closed")
             } else {
                 List {
                     ForEach(days, id: \.date) { day in

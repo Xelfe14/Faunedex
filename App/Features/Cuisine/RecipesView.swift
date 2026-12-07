@@ -91,11 +91,7 @@ struct RecipesView: View {
     var body: some View {
         Group {
             if recipes.isEmpty {
-                EmptyStateView(
-                    title: "Aucune recette",
-                    message: "Demandez une recette à Gemini, ou écrivez la vôtre. Elles s'ajouteront ici.",
-                    systemImage: "fork.knife"
-                )
+                EmptyStateView(title: "Aucune recette", systemImage: "fork.knife", tint: Theme.cuisine)
                 .canvasBackground()
             } else {
                 list
@@ -114,8 +110,6 @@ struct RecipesView: View {
                 pendingDeletion = nil
             }
             Button("Annuler", role: .cancel) { pendingDeletion = nil }
-        } message: {
-            Text("Vos notes sur cette recette seront perdues.")
         }
     }
 
@@ -149,10 +143,8 @@ struct RecipesView: View {
             } header: {
                 Text(countLabel)
             } footer: {
-                if sort == .manual {
-                    Text("Glissez une recette pour la déplacer dans votre classement.")
-                } else if filtered.isEmpty {
-                    Text("Aucune recette ne correspond.")
+                if filtered.isEmpty {
+                    Label("0", systemImage: "magnifyingglass")
                 }
             }
         }
@@ -211,6 +203,11 @@ struct RecipesView: View {
                 }
             } label: {
                 Label("Classement", systemImage: "arrow.up.arrow.down")
+            }
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            NavigationLink { RecipeDictationView() } label: {
+                Label("Dicter une recette", systemImage: "mic")
             }
         }
         ToolbarItem(placement: .topBarTrailing) {

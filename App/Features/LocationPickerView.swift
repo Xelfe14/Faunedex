@@ -32,8 +32,8 @@ struct UnlocatedSightingsView: View {
                             }
                         }
                     }
-                } footer: {
-                    Text("Le GPS n'avait pas trouvé la position au moment de ces photos. Placez-les à l'endroit où vous les avez prises.")
+                } header: {
+                    Label("\(unlocated.count)", systemImage: "location.slash")
                 }
             }
             .navigationTitle("Sans position")

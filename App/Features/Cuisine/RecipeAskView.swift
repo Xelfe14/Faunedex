@@ -1,7 +1,8 @@
 import SwiftUI
 import FlaunedexCore
 
-/// Ask for a recipe. The one screen where the chatbot is visible.
+/// Ask for a recipe. A precise dish comes back as its recipe; a general
+/// request ("6 sandwichs végétariens") as dishes to choose from.
 ///
 /// The number of eaters and the constraints are separate fields rather than
 /// left to the sentence, because they are the two things that must reach the
@@ -19,24 +20,30 @@ struct RecipeAskView: View {
     @State private var constraints = ""
     @State private var maxMinutes: Int?
     @State private var created: Recipe?
+    @State private var proposals: [RecipeProposal]
+    /// The request the proposals answer, so a picked dish keeps its servings
+    /// and constraints.
+    @State private var proposalRequest: RecipeRequest?
+    @State private var picking: RecipeProposal?
     @State private var errorMessage: String?
 
     @FocusState private var queryFocused: Bool
 
     /// Starting points, so the screen is never a blank box.
-    private let ideas = [
-        "une tarte aux poireaux",
-        "un curry thaï vert au poulet",
-        "des pâtes aux fruits de mer",
-        "un gâteau au chocolat sans gluten",
-        "une soupe d'automne au potiron",
-        "un plat végétarien avec ce qui traîne au frigo",
+    private let ideas: [(String, String)] = [
+        ("6 sandwichs végétariens", "square.grid.2x2"),
+        ("une tarte aux poireaux", "fork.knife"),
+        ("un curry thaï vert au poulet", "flame"),
+        ("une soupe d'automne", "leaf"),
+        ("un gâteau au chocolat sans gluten", "birthday.cake"),
+        ("avec ce qui traîne au frigo", "refrigerator"),
     ]
 
     /// `initialQuery` pre-fills the request, as when the seasonal calendar
     /// asks for "une recette avec poireau".
-    init(initialQuery: String = "") {
+    init(initialQuery: String = "", proposals: [RecipeProposal] = []) {
         _query = State(initialValue: initialQuery)
+        _proposals = State(initialValue: proposals)
     }
 
     private var canAsk: Bool {
@@ -47,84 +54,74 @@ struct RecipeAskView: View {
         Form {
             if !keys.hasGeminiKey {
                 Section {
-                    Label("Ajoutez votre clé Gemini dans Réglages (la roue dentée en haut à droite) pour demander une recette.",
-                          systemImage: "key.fill")
+                    Label("Clé Gemini : Réglages", systemImage: "key.fill")
                         .font(.subheadline)
                         .foregroundStyle(.orange)
                 }
             }
 
             Section {
-                TextField("Ce que vous avez envie de cuisiner", text: $query, axis: .vertical)
+                TextField("Une envie, un plat, des ingrédients…", text: $query, axis: .vertical)
                     .lineLimit(2...5)
                     .focused($queryFocused)
-            } header: {
-                Text("Votre envie")
-            } footer: {
-                Text("Décrivez le plat, ou juste les ingrédients que vous avez sous la main.")
-            }
-
-            if query.isEmpty {
-                Section("Quelques idées") {
-                    ForEach(ideas, id: \.self) { idea in
-                        Button {
-                            query = idea
-                            queryFocused = true
-                        } label: {
-                            Label(idea, systemImage: "lightbulb")
-                                .font(.subheadline)
+                if query.isEmpty {
+                    FlowRow(spacing: 8) {
+                        ForEach(ideas, id: \.0) { idea in
+                            Button {
+                                query = idea.0
+                                queryFocused = true
+                            } label: {
+                                Label(idea.0, systemImage: idea.1)
+                                    .font(.footnote.weight(.medium))
+                                    .padding(.horizontal, 10).padding(.vertical, 7)
+                                    .background(Theme.cuisine.opacity(0.12), in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(Theme.cuisine)
                         }
                     }
+                    .padding(.vertical, 4)
                 }
             }
 
-            Section("Pour combien de personnes") {
+            Section {
                 Stepper {
-                    HStack {
-                        Text("\(servings) personne\(servings > 1 ? "s" : "")")
-                        Spacer()
-                    }
+                    Label("\(servings)", systemImage: "person.2.fill")
+                        .accessibilityLabel("\(servings) personne\(servings > 1 ? "s" : "")")
                 } onIncrement: {
                     servings = min(24, servings + 1)
                 } onDecrement: {
                     servings = max(1, servings - 1)
                 }
-            }
-
-            Section {
                 Toggle(isOn: $cookSeasonal) {
-                    Label("Cuisiner de saison", systemImage: "leaf")
+                    Label(SeasonCalendar.monthName(SeasonCalendar.currentMonth()).capitalized, systemImage: "leaf.fill")
+                        .accessibilityLabel("Cuisiner de saison")
                 }
-            } footer: {
-                Text(cookSeasonal
-                     ? "Le chef part des fruits et légumes de \(SeasonCalendar.monthName(SeasonCalendar.currentMonth())) en France, puis d'Europe du Sud, et évite ceux qui viennent de loin."
-                     : "Le chef choisit ses ingrédients librement.")
-            }
-
-            Section {
-                TextField("Végétarien, sans lactose, peu épicé…", text: $constraints, axis: .vertical)
-                    .lineLimit(1...3)
-                Picker("Temps maximum", selection: $maxMinutes) {
-                    Text("Peu importe").tag(Int?.none)
+                Picker(selection: $maxMinutes) {
+                    Text("∞").tag(Int?.none)
                     ForEach([15, 30, 45, 60, 90], id: \.self) { minutes in
                         Text(Formatting.duration(minutes: minutes)).tag(Int?.some(minutes))
                     }
+                } label: {
+                    Label("Temps", systemImage: "timer")
                 }
-            } header: {
-                Text("Contraintes")
-            } footer: {
-                Text("Les quantités seront toujours en grammes, millilitres et degrés Celsius.")
+                Label {
+                    TextField("Végétarien, sans lactose…", text: $constraints, axis: .vertical)
+                        .lineLimit(1...3)
+                } icon: {
+                    Image(systemName: "slider.horizontal.3")
+                }
             }
 
             Section {
                 Button(action: ask) {
                     HStack {
-                        if store.isWorking {
+                        if store.isWorking && picking == nil {
                             ProgressView().tint(Theme.cuisine)
-                            Text("Le chef réfléchit…")
                         } else {
-                            Label("Demander la recette", systemImage: "sparkles")
+                            Image(systemName: "sparkles")
                         }
+                        Text("Demander")
                         Spacer()
                     }
                     .font(.headline)
@@ -140,27 +137,46 @@ struct RecipeAskView: View {
                 }
             }
 
+            if !proposals.isEmpty {
+                Section {
+                    ForEach(proposals) { proposal in
+                        Button {
+                            pick(proposal)
+                        } label: {
+                            ProposalRow(proposal: proposal, isWriting: picking == proposal)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(store.isWorking)
+                    }
+                } header: {
+                    Label("\(proposals.count)", systemImage: "square.grid.2x2")
+                }
+            }
+
             Section {
+                NavigationLink {
+                    RecipeDictationView()
+                } label: {
+                    Label("Dicter une recette", systemImage: "mic.fill")
+                }
                 Button {
                     created = store.createBlank()
                 } label: {
-                    Label("Écrire une recette moi-même", systemImage: "square.and.pencil")
+                    Label("Écrire une recette", systemImage: "square.and.pencil")
                 }
-            } footer: {
-                Text("Une recette vide, à remplir en texte libre.")
             }
         }
         .navigationTitle("Nouvelle recette")
         .navigationBarTitleDisplayMode(.inline)
         .tint(Theme.cuisine)
+        .animation(.default, value: proposals)
         .navigationDestination(item: $created) { recipe in
             RecipeDetailView(recipe: recipe)
         }
     }
 
-    private func ask() {
-        errorMessage = nil
-        let request = RecipeRequest(
+    private var request: RecipeRequest {
+        RecipeRequest(
             query: query.trimmingCharacters(in: .whitespacesAndNewlines),
             servings: servings,
             constraints: constraints.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -168,7 +184,37 @@ struct RecipeAskView: View {
             maxMinutes: maxMinutes,
             seasonalMonth: cookSeasonal ? SeasonCalendar.currentMonth() : nil
         )
+    }
+
+    private func ask() {
+        errorMessage = nil
+        let request = self.request
         Task {
+            do {
+                switch try await store.ask(request: request) {
+                case .recipe(let recipe):
+                    proposals = []
+                    created = recipe
+                case .proposals(let found):
+                    proposalRequest = request
+                    proposals = found
+                    queryFocused = false
+                }
+            } catch {
+                errorMessage = (error as? LocalizedError)?.errorDescription
+                    ?? RecipeStore.frenchMessage(for: error)
+            }
+        }
+    }
+
+    /// Write the recipe of the dish picked, for the same eaters and constraints.
+    private func pick(_ proposal: RecipeProposal) {
+        errorMessage = nil
+        picking = proposal
+        var request = proposalRequest ?? self.request
+        request.query = proposal.pitch.isEmpty ? proposal.title : "\(proposal.title) : \(proposal.pitch)"
+        Task {
+            defer { picking = nil }
             do {
                 created = try await store.generate(request: request)
             } catch {
@@ -176,5 +222,48 @@ struct RecipeAskView: View {
                     ?? RecipeStore.frenchMessage(for: error)
             }
         }
+    }
+}
+
+/// One dish offered for a general request.
+private struct ProposalRow: View {
+    let proposal: RecipeProposal
+    let isWriting: Bool
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Theme.cuisine.opacity(0.12))
+                    .frame(width: 44, height: 44)
+                if isWriting {
+                    ProgressView().tint(Theme.cuisine)
+                } else {
+                    Image(systemName: "fork.knife")
+                        .foregroundStyle(Theme.cuisine)
+                }
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(proposal.title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                if !proposal.pitch.isEmpty {
+                    Text(proposal.pitch)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                if let minutes = proposal.minutes {
+                    Label(Formatting.duration(minutes: minutes), systemImage: "timer")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(Theme.cuisine)
+                }
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.tertiary)
+        }
+        .contentShape(Rectangle())
+        .padding(.vertical, 2)
     }
 }

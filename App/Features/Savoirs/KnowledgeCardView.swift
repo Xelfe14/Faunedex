@@ -332,7 +332,7 @@ struct FlashcardView: View {
                 .font(.title3)
                 .foregroundStyle(target.color)
             Text(text)
-                .font(target == .question ? .body.weight(.semibold) : .body)
+                .font(target == .question ? Font.body.weight(.semibold) : Font.body)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }

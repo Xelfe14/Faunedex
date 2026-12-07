@@ -81,8 +81,10 @@ struct TagEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if tags.isEmpty {
-                Text("Aucune étiquette. Ajoutez les vôtres pour ranger vos recettes comme vous voulez.")
-                    .font(.caption).foregroundStyle(.secondary)
+                Image(systemName: "tag")
+                    .font(.title3)
+                    .foregroundStyle(.tertiary)
+                    .accessibilityLabel("Aucune étiquette")
             } else {
                 FlowRow(spacing: 6) {
                     ForEach(tags, id: \.self) { tag in

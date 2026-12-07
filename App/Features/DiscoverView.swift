@@ -43,8 +43,7 @@ struct DiscoverView: View {
             case .idle, .locating, .loading:
                 Section { loadingRow }
             case .noLocation:
-                Section { Label("Position indisponible. Activez la localisation pour voir les espèces autour de vous.",
-                                systemImage: "location.slash") }
+                Section { Label("Position indisponible", systemImage: "location.slash") }
             case .failed(let message):
                 Section {
                     Label(message, systemImage: "exclamationmark.triangle")
@@ -53,16 +52,16 @@ struct DiscoverView: View {
             case .loaded:
                 if suggestions.isEmpty {
                     Section {
-                        Text("Rien de nouveau dans ce rayon pour cette saison — élargissez la recherche.")
+                        Label("Rien de nouveau", systemImage: "binoculars")
                             .foregroundStyle(.secondary)
                     }
                 } else {
                     Section {
                         ForEach(suggestions) { s in SuggestionRow(suggestion: s) }
                     } header: {
-                        Text("\(suggestions.count) espèces à découvrir près d'ici")
+                        Label("\(suggestions.count)", systemImage: "binoculars")
                     } footer: {
-                        Text("D'après les observations GBIF dans un rayon de \(Int(radiusKm)) km, à cette période de l'année. À vous de les trouver !")
+                        Label("\(Int(radiusKm)) km · GBIF", systemImage: "scope")
                     }
                 }
             }

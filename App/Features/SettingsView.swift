@@ -29,12 +29,10 @@ struct SettingsView: View {
                 SecureField("Clé API Gemini", text: $keys.geminiKey)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
             } header: {
-                Text("Gemini (obligatoire)")
+                Label("Gemini", systemImage: "sparkles")
             } footer: {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("La même clé sert aux trois apps : identifier les espèces, écrire les recettes, rédiger les fiches.")
-                    Link("Obtenir une clé sur Google AI Studio",
-                         destination: URL(string: "https://aistudio.google.com/app/apikey")!)
+                Link(destination: URL(string: "https://aistudio.google.com/app/apikey")!) {
+                    Label("Google AI Studio", systemImage: "arrow.up.right.square")
                 }
             }
 
@@ -42,29 +40,29 @@ struct SettingsView: View {
                 SecureField("Jeton IUCN (optionnel)", text: $keys.iucnToken)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
             } header: {
-                Text("IUCN Red List")
-            } footer: {
-                Text("Sans jeton, le statut de conservation vient de Wikidata.")
+                Label("IUCN Red List", systemImage: "shield.lefthalf.filled")
             }
 
             Section {
                 SecureField("Clé Xeno-canto (optionnel)", text: $keys.xenoCantoKey)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
             } header: {
-                Text("Xeno-canto")
-            } footer: {
-                Text("Nécessaire pour écouter le chant des oiseaux.")
+                Label("Xeno-canto", systemImage: "bird")
             }
 
-            Section("À propos des données") {
-                Text("Identification : Google Gemini (\(FlaunedexConfig.geminiModel)).")
-                Text("Taxonomie & répartition : GBIF.")
-                Text("Noms & statut : Wikidata. Images : Wikimedia Commons. Chants : Xeno-canto.")
-                Text("Recettes et fiches : Google Gemini. Photos des plats et images des fiches : Wikipédia et Wikimedia Commons.")
-                Text("Saisons et empreinte carbone : ADEME (Impact CO2, Agribalyse 3.2), Licence Ouverte 2.0, et calendrier d'Interfel.")
-                Text("Les identifications, recettes et fiches écrites par IA peuvent se tromper ; ne consommez ou ne manipulez jamais une espèce sur cette seule base.")
+            Section {
+                Label("Google Gemini (\(FlaunedexConfig.geminiModel))", systemImage: "sparkles")
+                Label("GBIF · Wikidata", systemImage: "globe.europe.africa")
+                Label("Wikipédia · Wikimedia Commons", systemImage: "photo")
+                Label("Xeno-canto", systemImage: "waveform")
+                Label("ADEME (Impact CO2, Agribalyse 3.2), Licence Ouverte 2.0 · Interfel", systemImage: "leaf")
+                Label("L'IA peut se tromper : ne consommez ni ne manipulez jamais une espèce sur cette seule base.",
+                      systemImage: "exclamationmark.triangle")
                     .font(.caption).foregroundStyle(.secondary)
+            } header: {
+                Label("Sources", systemImage: "info.circle")
             }
+            .font(.subheadline)
         }
         .navigationTitle("Réglages")
     }

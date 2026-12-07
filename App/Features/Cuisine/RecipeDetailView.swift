@@ -91,8 +91,6 @@ struct RecipeDetailView: View {
                             ),
                             suggestions: tagSuggestions
                         )
-                    } footer: {
-                        Text("Les étiquettes servent à filtrer votre banque de recettes.")
                     }
                 }
                 .navigationTitle("Étiquettes")
@@ -111,8 +109,6 @@ struct RecipeDetailView: View {
                 dismiss()
             }
             Button("Annuler", role: .cancel) {}
-        } message: {
-            Text("Vos notes sur cette recette seront perdues.")
         }
         .alert("Impossible", isPresented: Binding(
             get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
@@ -203,7 +199,9 @@ struct RecipeDetailView: View {
                 servingsControl
             }
         } footer: {
-            Text("Saison de \(SeasonCalendar.monthName(month)) : feuille, en France ; soleil, en Europe du Sud ; avion, importé de loin ; calendrier, hors saison. Balayez un ingrédient pour le supprimer, et changez le nombre de personnes pour recalculer les quantités.")
+            if recipe.ingredients.contains(where: { FoodCatalog.match($0.name)?.produce != nil }) {
+                SeasonLegend()
+            }
         }
     }
 
@@ -258,9 +256,7 @@ struct RecipeDetailView: View {
             .onDelete { store.removeStep(at: $0, from: recipe) }
             .onMove { store.moveStep(from: $0, to: $1, in: recipe) }
         } header: {
-            Text("Préparation")
-        } footer: {
-            Text("Touchez une étape pour la cocher pendant que vous cuisinez.")
+            Label("Préparation", systemImage: "list.number")
         }
     }
 
@@ -271,8 +267,6 @@ struct RecipeDetailView: View {
             } icon: {
                 Image(systemName: "lightbulb.fill").foregroundStyle(Theme.treasure)
             }
-        } header: {
-            Text("Astuce du chef")
         }
     }
 
@@ -281,9 +275,9 @@ struct RecipeDetailView: View {
             Text(recipe.allergens.joined(separator: ", "))
                 .font(.subheadline)
         } header: {
-            Text("Allergènes")
+            Label("Allergènes", systemImage: "allergens")
         } footer: {
-            Text("Liste indicative, écrite par un modèle. Vérifiez toujours les étiquettes en cas d'allergie.")
+            Label("Indicatif : vérifiez les étiquettes.", systemImage: "exclamationmark.triangle")
         }
     }
 
@@ -296,7 +290,7 @@ struct RecipeDetailView: View {
                 .scrollContentBackground(.hidden)
                 .overlay(alignment: .topLeading) {
                     if noteDraft.isEmpty {
-                        Text("Ce que vous avez changé, ce qui a marché, ce qu'il faut faire autrement…")
+                        Text("Notes")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .padding(.top, 8)
@@ -304,16 +298,14 @@ struct RecipeDetailView: View {
                     }
                 }
             if notesFocused {
-                Button("Enregistrer mes notes") {
+                Button("Enregistrer") {
                     commitNotes()
                     notesFocused = false
                 }
                 .font(.subheadline.weight(.semibold))
             }
         } header: {
-            Text("Mes notes")
-        } footer: {
-            Text("Vos notes vous appartiennent : elles ne sont jamais réécrites quand vous demandez une variante.")
+            Label("Mes notes", systemImage: "pencil.line")
         }
     }
 
@@ -362,13 +354,14 @@ struct RecipeDetailView: View {
                 RecipeSourceBadge(source: recipe.source)
                 Spacer()
             }
-            if let prompt = recipe.originalPrompt {
-                Text("Demandé : « \(prompt) »")
+            if let prompt = recipe.originalPrompt, recipe.source != .manual {
+                Label("« \(prompt) »", systemImage: "text.bubble")
                     .font(.caption).foregroundStyle(.secondary)
+                    .lineLimit(2)
             }
             if let url = recipe.articleURL {
                 Link(destination: url) {
-                    Label("La photo vient de cet article", systemImage: "safari")
+                    Label("Wikipédia", systemImage: "safari")
                         .font(.caption)
                 }
             }
@@ -377,7 +370,9 @@ struct RecipeDetailView: View {
                              licenseURLString: recipe.imageLicenseURL,
                              sourcePageURLString: recipe.imageSourcePageURL)
         } footer: {
-            Text("Les recettes écrites par un modèle peuvent contenir des erreurs. Goûtez, ajustez, et fiez-vous à votre jugement.")
+            if recipe.source != .manual {
+                Label("IA : goûtez et ajustez.", systemImage: "exclamationmark.triangle")
+            }
         }
     }
 
@@ -458,16 +453,22 @@ struct RecipeVariationSheet: View {
                 Section {
                     TextField("Ce que vous voulez changer", text: $change, axis: .vertical)
                         .lineLimit(2...5)
-                } header: {
-                    Text("Votre demande")
-                } footer: {
-                    Text("La recette actuelle est envoyée au chef, qui l'adapte plutôt que d'en inventer une autre. Vos notes ne sont pas touchées.")
-                }
-
-                Section("Suggestions") {
-                    ForEach(ideas, id: \.self) { idea in
-                        Button(idea) { change = idea }
-                            .font(.subheadline)
+                    if change.isEmpty {
+                        FlowRow(spacing: 8) {
+                            ForEach(ideas, id: \.self) { idea in
+                                Button {
+                                    change = idea
+                                } label: {
+                                    Text(idea)
+                                        .font(.footnote.weight(.medium))
+                                        .padding(.horizontal, 10).padding(.vertical, 7)
+                                        .background(Theme.cuisine.opacity(0.12), in: Capsule())
+                                }
+                                .buttonStyle(.plain)
+                                .foregroundStyle(Theme.cuisine)
+                            }
+                        }
+                        .padding(.vertical, 4)
                     }
                 }
 

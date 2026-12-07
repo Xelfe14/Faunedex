@@ -27,9 +27,11 @@ struct RecipeImpactSection: View {
                 Text("Soit \(CarbonComparison.format(perServing)) par personne, \(CarbonComparison.mealComparison(perServing: perServing)).")
                     .font(.subheadline)
                     .fixedSize(horizontal: false, vertical: true)
-                Text("Le plat entier pèse autant que \(Formatting.number(max(1, CarbonComparison.carKilometers(footprint.totalKgCO2e).rounded()))) km en voiture.")
+                Label("= \(Formatting.number(max(1, CarbonComparison.carKilometers(footprint.totalKgCO2e).rounded()))) km",
+                      systemImage: "car.fill")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .accessibilityLabel("Le plat entier pèse autant que \(Formatting.number(max(1, CarbonComparison.carKilometers(footprint.totalKgCO2e).rounded()))) km en voiture")
             }
             .padding(.vertical, 2)
 
@@ -57,18 +59,18 @@ struct RecipeImpactSection: View {
                 HStack {
                     if isWorking {
                         ProgressView().tint(Theme.cuisine)
-                        Text("Le chef cherche des substitutions…")
+                        Text("…")
                     } else {
-                        Label("Proposer une version moins émettrice", systemImage: "leaf.arrow.triangle.circlepath")
+                        Label("Version moins émettrice", systemImage: "leaf.arrow.triangle.circlepath")
                     }
                     Spacer()
                 }
             }
             .disabled(!canAskLighter || isWorking)
         } header: {
-            Text("Impact carbone")
+            Label("Impact carbone", systemImage: "leaf")
         } footer: {
-            Text("De la production au magasin, d'après l'ADEME (Agribalyse 3.2, Impact CO2). La cuisson à la maison n'est pas comptée. La version moins émettrice est enregistrée comme une nouvelle recette.")
+            Text("ADEME · Agribalyse 3.2, Impact CO2")
         }
     }
 }

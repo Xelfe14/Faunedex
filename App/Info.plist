@@ -28,6 +28,8 @@
     <string>Flaunedex utilise l'appareil photo pour photographier les plantes et les animaux que vous rencontrez et les identifier.</string>
     <key>NSLocationWhenInUseUsageDescription</key>
     <string>Flaunedex enregistre le lieu de chaque photo pour bâtir la carte de vos observations.</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Flaunedex écoute la recette que vous dictez pour l'écrire à votre place.</string>
     <key>NSPhotoLibraryAddUsageDescription</key>
     <string>Flaunedex peut enregistrer vos photos d'observation dans votre photothèque.</string>
 

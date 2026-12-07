@@ -86,9 +86,9 @@ struct ProduceDetailView: View {
                 Text(note).font(.footnote).foregroundStyle(.secondary)
             }
         } header: {
-            Text("Quand en manger")
+            Label("Saison", systemImage: "calendar")
         } footer: {
-            Text("France : \(produce.seasonSource). Europe du Sud, origines et imports : estimation indicative.")
+            Text(produce.seasonSource)
         }
     }
 
@@ -101,21 +101,22 @@ struct ProduceDetailView: View {
                 Spacer()
             }
             let kilometres = CarbonComparison.carKilometers(produce.kgCO2ePerKg)
-            Text("Un kilo pèse autant que \(Formatting.number(max(1, kilometres.rounded()))) km en voiture.")
+            Label("= \(Formatting.number(max(1, kilometres.rounded()))) km", systemImage: "car.fill")
                 .font(.subheadline)
+                .accessibilityLabel("Un kilo pèse autant que \(Formatting.number(max(1, kilometres.rounded()))) km en voiture")
         } header: {
-            Text("Impact carbone")
+            Label("Impact carbone", systemImage: "leaf")
         } footer: {
-            Text("Par kilo acheté en France, de la culture au magasin. Source : \(produce.footprintSource).")
+            Text(produce.footprintSource)
         }
     }
 
     private var recipesSection: some View {
         Section {
             if usingRecipes.isEmpty {
-                Text("Aucune de vos recettes ne l'utilise encore.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                Image(systemName: "fork.knife")
+                    .foregroundStyle(.tertiary)
+                    .accessibilityLabel("Aucune recette")
             } else {
                 ForEach(usingRecipes) { recipe in
                     NavigationLink {
@@ -128,10 +129,10 @@ struct ProduceDetailView: View {
             Button {
                 askingForRecipe = true
             } label: {
-                Label("Demander une recette avec ce produit", systemImage: "sparkles")
+                Label("Demander une recette", systemImage: "sparkles")
             }
         } header: {
-            Text("Dans vos recettes")
+            Label("Vos recettes", systemImage: "book.pages")
         }
     }
 }

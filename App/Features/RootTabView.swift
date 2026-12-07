@@ -243,6 +243,51 @@ struct RootTabView: View {
         case "decouvertes": NavigationStack { DiscoverView() }
         case "reglages": NavigationStack { SettingsView() }
         case "demander": NavigationStack { RecipeAskView() }
+        case "propositions":
+            NavigationStack {
+                RecipeAskView(initialQuery: "6 alternatives de sandwich végétarien", proposals: [
+                    RecipeProposal(title: "Sandwich halloumi grillé et légumes rôtis",
+                                   pitch: "Le fromage grillé, salé et fondant, sur courgette et poivron.", minutes: 25),
+                    RecipeProposal(title: "Banh mi au tofu caramélisé",
+                                   pitch: "Croquant et acidulé, avec carottes marinées et coriandre.", minutes: 30),
+                    RecipeProposal(title: "Pan bagnat végétarien",
+                                   pitch: "Le niçois sans thon : œuf, olives, tomates et huile d'olive.", minutes: 15),
+                    RecipeProposal(title: "Croque aux champignons et comté",
+                                   pitch: "Chaud et gratiné, pour les soirs d'automne.", minutes: 20),
+                    RecipeProposal(title: "Wrap falafels et sauce tahini",
+                                   pitch: "Épicé, avec crudités et sauce au sésame.", minutes: 35),
+                    RecipeProposal(title: "Sandwich houmous, betterave et feta",
+                                   pitch: "Coloré et frais, sans cuisson.", minutes: 10),
+                ])
+            }
+        case "dictee-vide": NavigationStack { RecipeDictationView() }
+        case "dictee":
+            NavigationStack {
+                RecipeDictationView(exchanges: [
+                    DictationExchange(
+                        said: "Ingrédients : riz arborio, parmesan, crème fraîche, moutarde, un oignon. Première étape, tu fais revenir l'oignon dans du beurre, ensuite tu mets le riz, tu mouilles au bouillon petit à petit, et à la fin la crème, la moutarde et le parmesan.",
+                        questions: ["Combien de riz as-tu mis, et pour combien de personnes ?",
+                                    "Combien de temps de cuisson pour le riz ?"]),
+                    DictationExchange(said: "300 grammes pour quatre, et à peu près 18 minutes."),
+                ], draft: RecipeDraft(
+                    title: "Risotto crémeux à la moutarde",
+                    servings: 4, prepMinutes: 10, cookMinutes: 20,
+                    ingredients: [
+                        RecipeIngredient(quantity: 300, unit: .gram, name: "riz arborio"),
+                        RecipeIngredient(quantity: 1, name: "oignon"),
+                        RecipeIngredient(quantity: 1, unit: .liter, name: "bouillon de légumes"),
+                        RecipeIngredient(quantity: 2, unit: .tablespoon, name: "crème fraîche"),
+                        RecipeIngredient(quantity: 1, unit: .tablespoon, name: "moutarde"),
+                        RecipeIngredient(quantity: 60, unit: .gram, name: "parmesan", note: "râpé"),
+                    ],
+                    steps: [
+                        RecipeStep(text: "Faire revenir l'oignon émincé dans le beurre."),
+                        RecipeStep(text: "Ajouter le riz et le nacrer."),
+                        RecipeStep(text: "Mouiller au bouillon louche par louche en remuant.", minutes: 18),
+                        RecipeStep(text: "Hors du feu, incorporer la crème, la moutarde et le parmesan."),
+                    ]
+                ))
+            }
         case "saisons": NavigationStack { SeasonsView() }
         case "produit":
             if let tomato = ProduceCatalog.produce(id: "tomate") {
@@ -280,6 +325,7 @@ struct RootTabView: View {
         case "rubriques": KnowledgeCategoriesView()
         case "nouvelle-rubrique": CategoryEditorView(category: nil)
         case "apprendre": NavigationStack { KnowledgeChatView(card: previewCards.first { !$0.chat.isEmpty }) }
+        case "reviser": NavigationStack { KnowledgeReviewView() }
         case "fiche":
             if let card = previewCards.first(where: { $0.title == "Photosynthèse" }) ?? previewCards.first {
                 NavigationStack { KnowledgeCardView(card: card) }
