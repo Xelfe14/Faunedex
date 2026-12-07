@@ -194,27 +194,56 @@ struct NewSpeciesCelebration: View {
     }
 }
 
-/// A friendlier empty state with the app's own voice.
+/// An empty screen: a large icon that gently pulses, a few words at most.
 struct EmptyStateView: View {
     let title: String
-    let message: String
+    var message: String = ""
     let systemImage: String
+    var tint: Color = Theme.brand
 
     var body: some View {
         VStack(spacing: 14) {
             ZStack {
-                Circle().fill(Theme.brand.opacity(0.10)).frame(width: 108, height: 108)
+                Circle().fill(tint.opacity(0.10)).frame(width: 108, height: 108)
                 Image(systemName: systemImage)
                     .font(.system(size: 42, weight: .light))
-                    .foregroundStyle(Theme.brand)
+                    .foregroundStyle(tint)
+                    .symbolEffect(.pulse, options: .repeating.speed(0.4))
             }
             Text(title).font(Theme.display(19))
-            Text(message)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 40)
+            if !message.isEmpty {
+                Text(message)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 40)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// Three dots that rise in turn while an answer is being written.
+struct TypingIndicator: View {
+    var tint: Color = .secondary
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 0.3)) { context in
+            let step = Int(context.date.timeIntervalSinceReferenceDate / 0.3) % 3
+            HStack(spacing: 5) {
+                ForEach(0..<3, id: \.self) { dot in
+                    Circle()
+                        .fill(tint)
+                        .frame(width: 7, height: 7)
+                        .opacity(dot == step ? 1 : 0.3)
+                        .scaleEffect(dot == step ? 1.25 : 1)
+                }
+            }
+            .animation(.easeInOut(duration: 0.25), value: step)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .background(Theme.surface, in: Capsule())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Réponse en cours")
     }
 }

@@ -159,8 +159,44 @@ enum SampleData {
                     lastReviewedAt: now.addingTimeInterval(-day)
                 )
             }
+            if index == 0 { giveConversation(to: card) }
             context.insert(card)
         }
+    }
+
+    /// The first card as Apprendre makes them now: a conversation, the
+    /// passages kept from it, and the text and flashcard written from those.
+    private static func giveConversation(to card: KnowledgeCard) {
+        let first = ChatTurn(role: .model, text: """
+        La photosynthèse permet aux plantes de fabriquer leur propre matière à partir de lumière, d'eau et de dioxyde de carbone.
+
+        Elle a lieu dans les chloroplastes des feuilles, grâce à un pigment vert, la chlorophylle, qui capte l'énergie de la lumière. Cette énergie sert à assembler le dioxyde de carbone de l'air et l'eau puisée par les racines en sucres, qui nourrissent la plante.
+
+        Presque toute la chaîne alimentaire terrestre repose sur ce mécanisme.
+        """)
+        let second = ChatTurn(role: .model, text: """
+        Il vient de l'eau, et non du dioxyde de carbone. Dans les chloroplastes, l'énergie de la lumière sert à casser des molécules d'eau : leur hydrogène entre dans la fabrication des sucres, et leur oxygène est rejeté dans l'air.
+
+        On l'a montré au début des années 1940 en marquant l'oxygène de l'eau avec un isotope lourd : on le retrouve dans le dioxygène libéré.
+        """)
+        card.chat = [
+            ChatTurn(role: .user, text: "Comment fonctionne la photosynthèse ?"),
+            first,
+            ChatTurn(role: .user, text: "D'où vient l'oxygène qu'elles rejettent ?"),
+            second,
+        ]
+        card.passages = [
+            KnowledgePassage(text: "Elle a lieu dans les chloroplastes des feuilles, grâce à un pigment vert, la chlorophylle, qui capte l'énergie de la lumière.",
+                             target: .card, messageID: first.id),
+            KnowledgePassage(text: "Presque toute la chaîne alimentaire terrestre repose sur ce mécanisme.",
+                             target: .card, messageID: first.id),
+            KnowledgePassage(text: "Il vient de l'eau, et non du dioxyde de carbone.", target: .question, messageID: second.id),
+            KnowledgePassage(text: "l'énergie de la lumière sert à casser des molécules d'eau", target: .answer,
+                             messageID: second.id),
+        ]
+        card.summaryFR = nil
+        card.keyPoints = []
+        card.funFactFR = nil
     }
 
     private struct KnowledgeSpec {

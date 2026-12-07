@@ -3,28 +3,42 @@ import SwiftData
 import Observation
 import FlaunedexCore
 
-/// The Savoirs section's brain: asks Gemini for a card, illustrates it from
-/// Wikipedia, saves it, and records every review.
+/// The Savoirs section's brain: the conversations of Apprendre, the passages
+/// the learner keeps from them, the card Gemini writes from those passages,
+/// its picture from Wikipedia, and every review.
 ///
-/// It mirrors `RecipeStore`. The prompt, schema, parsing and scheduling live in
-/// FlaunedexCore and are tested there; this layer does the parts that need
+/// It mirrors `RecipeStore`. The prompts, schemas, parsing and scheduling live
+/// in FlaunedexCore and are tested there; this layer does the parts that need
 /// SwiftData, the Keychain and the file system.
 @MainActor
 @Observable
 final class KnowledgeStore {
     private let context: ModelContext
     private let keys: APIKeys
-    private let generator = KnowledgeGenerationService()
+    private let teacher = KnowledgeChatService()
+    private let writer = KnowledgeCardWriterService()
     private let pictures = DishPhotoService()
     private let images = PhotoStore(folder: "Knowledge")
 
-    /// A request is in flight. Drives the spinner and disables the ask button.
+    /// A picture is being looked for.
     var isWorking = false
+    /// The question in flight on a card, shown while the answer is written.
+    var pending: [UUID: String] = [:]
+    /// The last failure on a card, in French.
+    var errors: [UUID: String] = [:]
+    /// The question that failed, so it can be sent again without retyping it.
+    var failed: [UUID: String] = [:]
+    /// Cards whose text is being rewritten from their passages.
+    var polishing: Set<UUID> = []
+    /// The last rewrite that failed, in French.
+    var polishErrors: [UUID: String] = [:]
+    private var polishTasks: [UUID: Task<Void, Never>] = [:]
 
     init(context: ModelContext, keys: APIKeys) {
         self.context = context
         self.keys = keys
         ensureCategories()
+        discardAbandonedConversations()
     }
 
     /// Where a card goes when it has no category, and where the cards of a
@@ -33,77 +47,172 @@ final class KnowledgeStore {
 
     var hasGeminiKey: Bool { keys.hasGeminiKey }
 
-    enum KnowledgeError: LocalizedError {
-        case noKey
-        case network(String)
+    // MARK: The conversation
 
-        var errorDescription: String? {
-            switch self {
-            case .noKey: return "Ajoutez votre clé Gemini dans Réglages pour créer une fiche."
-            case .network(let detail): return detail
-            }
-        }
-    }
-
-    // MARK: Asking for a card
-
-    /// Ask for a new card and store it, in `categoryKey` if the learner chose
-    /// one, otherwise in whichever of their categories the model picks. The
-    /// picture is fetched afterwards and never blocks the result.
+    /// Start a conversation on a new card, titled with the question until the
+    /// card is written. `categoryKey` puts it on a shelf the model won't move
+    /// it from.
     @discardableResult
-    func generate(request: KnowledgeRequest, categoryKey: String? = nil) async throws -> KnowledgeCard {
-        guard keys.hasGeminiKey else { throw KnowledgeError.noKey }
-        isWorking = true
-        defer { isWorking = false }
-
-        let categories = allCategories()
-        var request = request
-        request.categories = categories.map(\.name)
-        let draft: KnowledgeDraft
-        do {
-            draft = try await generator.generate(request: request, apiKey: keys.geminiKey)
-        } catch {
-            throw KnowledgeError.network(Self.frenchMessage(for: error))
-        }
-
-        let card = KnowledgeCard(title: draft.title, source: .gemini)
-        card.apply(draft)
-        card.categoryKey = categoryKey
-            ?? KnowledgeCategoryMatch.index(of: draft.category, in: request.categories).map { categories[$0].key }
-            ?? Self.fallbackKey
-        card.originalPrompt = request.subject
+    func startConversation(_ question: String, categoryKey: String? = nil) -> KnowledgeCard? {
+        let text = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return nil }
+        let card = KnowledgeCard(title: String(text.prefix(80)), source: .gemini)
+        card.originalPrompt = text
+        card.categoryKey = categoryKey ?? Self.fallbackKey
+        card.categoryChosen = categoryKey != nil
         context.insert(card)
         save()
-
-        await attachPicture(to: card, query: draft.wikipediaQuery ?? draft.title)
+        Task { await ask(text, on: card) }
         return card
     }
 
-    /// Ask for a change to a card that already exists. Its category and its
-    /// review history are kept: rewording a card doesn't make it unknown, nor
-    /// move it off the shelf the learner put it on.
-    func revise(_ card: KnowledgeCard, change: String) async throws {
-        guard keys.hasGeminiKey else { throw KnowledgeError.noKey }
-        isWorking = true
-        defer { isWorking = false }
-
-        var current = card.draft
-        current.category = category(forKey: card.categoryKey)?.name
+    /// Ask the teacher, with the conversation so far. The question and its
+    /// answer are kept only once the answer has arrived.
+    func ask(_ question: String, on card: KnowledgeCard) async {
+        let text = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, pending[card.id] == nil else { return }
+        errors[card.id] = nil
+        failed[card.id] = nil
+        guard keys.hasGeminiKey else {
+            errors[card.id] = "Ajoutez votre clé Gemini dans Réglages."
+            failed[card.id] = text
+            return
+        }
+        pending[card.id] = text
+        defer { pending[card.id] = nil }
+        // A card written before conversations existed starts one from its text.
+        var history = card.chat
+        if history.isEmpty, !card.bodyFR.isEmpty {
+            history = [ChatTurn(role: .user, text: card.title), ChatTurn(role: .model, text: card.bodyFR)]
+        }
         do {
-            let draft = try await generator.generate(
-                request: KnowledgeRequest(subject: card.title),
-                apiKey: keys.geminiKey,
-                revision: .init(existingText: KnowledgeSchema.render(current), change: change),
-                thinkingLevel: .high
-            )
-            let hadPicture = card.imageURLString != nil
-            card.apply(draft)
+            let reply = try await teacher.ask(history: history, question: text, apiKey: keys.geminiKey)
+            card.chat.append(ChatTurn(role: .user, text: text))
+            card.chat.append(ChatTurn(reply: reply))
+            card.updatedAt = .now
             save()
-            if !hadPicture {
-                await attachPicture(to: card, query: card.wikipediaQuery ?? card.title)
+        } catch {
+            errors[card.id] = SpeciesChatStore.frenchMessage(for: error)
+            failed[card.id] = text
+        }
+    }
+
+    /// A conversation abandoned before its first answer leaves nothing behind.
+    func discardIfEmpty(_ card: KnowledgeCard) {
+        guard card.chat.isEmpty, card.passages.isEmpty, !card.isReviewable, pending[card.id] == nil else { return }
+        errors[card.id] = nil
+        failed[card.id] = nil
+        delete(card)
+    }
+
+    /// Conversations whose first question never got an answer, left by an
+    /// earlier launch.
+    private func discardAbandonedConversations() {
+        let cards = (try? context.fetch(FetchDescriptor<KnowledgeCard>())) ?? []
+        let abandoned = cards.filter {
+            $0.source == .gemini && $0.chat.isEmpty && $0.passages.isEmpty && !$0.isReviewable
+        }
+        guard !abandoned.isEmpty else { return }
+        abandoned.forEach { context.delete($0) }
+        save()
+    }
+
+    // MARK: Kept passages
+
+    /// Keep a passage of an answer for the card, or for either side of its
+    /// flashcard, then have the card rewritten from everything kept.
+    func keep(_ passage: String, from turn: ChatTurn?, as target: KnowledgePassage.Target, on card: KnowledgeCard) {
+        let text = passage.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty,
+              !card.passages.contains(where: { $0.text == text && $0.target == target }) else { return }
+        adoptWrittenContent(of: card)
+        card.passages.append(KnowledgePassage(text: text, target: target, messageID: turn?.id))
+        card.updatedAt = .now
+        save()
+        schedulePolish(card)
+    }
+
+    func removePassage(_ passage: KnowledgePassage, from card: KnowledgeCard) {
+        card.passages.removeAll { $0.id == passage.id }
+        card.updatedAt = .now
+        save()
+        schedulePolish(card)
+    }
+
+    /// A card written before passages existed (by the model or by hand) keeps
+    /// its text: it becomes the first passages, so keeping one more adds to
+    /// the card instead of replacing it.
+    private func adoptWrittenContent(of card: KnowledgeCard) {
+        guard card.passages.isEmpty else { return }
+        let body = card.bodyFR.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !body.isEmpty {
+            card.passages.append(KnowledgePassage(text: body, target: .card, messageID: nil))
+        }
+        if let question = card.question?.trimmingCharacters(in: .whitespacesAndNewlines), !question.isEmpty {
+            card.passages.append(KnowledgePassage(text: question, target: .question, messageID: nil))
+        }
+        if let answer = card.answer?.trimmingCharacters(in: .whitespacesAndNewlines), !answer.isEmpty {
+            card.passages.append(KnowledgePassage(text: answer, target: .answer, messageID: nil))
+        }
+    }
+
+    /// Passages often come in a row: wait a moment, so one rewrite covers them.
+    private func schedulePolish(_ card: KnowledgeCard) {
+        polishTasks[card.id]?.cancel()
+        polishTasks[card.id] = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.5))
+            guard !Task.isCancelled else { return }
+            await self?.polish(card)
+        }
+    }
+
+    /// Have Gemini link the kept passages into the card's text, and write its
+    /// flashcard, title and, unless the learner chose it, its category.
+    func polish(_ card: KnowledgeCard) async {
+        polishErrors[card.id] = nil
+        guard !card.passages.isEmpty else {
+            card.bodyFR = ""
+            card.question = nil
+            card.answer = nil
+            save()
+            return
+        }
+        guard keys.hasGeminiKey else {
+            polishErrors[card.id] = "Ajoutez votre clé Gemini dans Réglages."
+            return
+        }
+        polishing.insert(card.id)
+        defer { polishing.remove(card.id) }
+
+        let categories = allCategories()
+        let names = categories.map(\.name)
+        let kept = card.passages
+        let input = KnowledgeCardInput(subject: card.originalPrompt ?? card.title, conversation: card.chat,
+                                       passages: kept, categories: names)
+        do {
+            let written = try await writer.write(input, apiKey: keys.geminiKey)
+            // A passage kept or removed meanwhile has its own rewrite coming.
+            guard card.passages == kept, !Task.isCancelled else { return }
+            card.title = written.title
+            card.bodyFR = written.textFR
+            card.question = written.questionFR
+            card.answer = written.answerFR
+            if let etymology = written.etymologyFR { card.etymologyFR = etymology }
+            card.summaryFR = nil
+            card.keyPoints = []
+            card.funFactFR = nil
+            if !card.categoryChosen,
+               let index = KnowledgeCategoryMatch.index(of: written.category, in: names) {
+                card.categoryKey = categories[index].key
+            }
+            card.updatedAt = .now
+            save()
+            if card.imageURLString == nil {
+                await attachPicture(to: card, query: written.title)
             }
         } catch {
-            throw KnowledgeError.network(Self.frenchMessage(for: error))
+            guard !Task.isCancelled else { return }
+            polishErrors[card.id] = Self.frenchMessage(for: error)
         }
     }
 
@@ -123,7 +232,12 @@ final class KnowledgeStore {
     /// model wrote is re-marked as edited, so it never again claims otherwise.
     func applyEdit(_ draft: KnowledgeDraft, categoryKey: String, notes: String, to card: KnowledgeCard) {
         card.apply(draft)
+        if card.categoryKey != categoryKey { card.categoryChosen = true }
         card.categoryKey = categoryKey
+        // The text typed is now the card: a passage kept later adds to it
+        // rather than rewriting it from the earlier passages.
+        polishTasks[card.id]?.cancel()
+        card.passages = []
         if draft.wikipediaQuery == nil { card.wikipediaQuery = nil }
         let trimmed = notes.trimmingCharacters(in: .whitespacesAndNewlines)
         card.notes = trimmed.isEmpty ? nil : trimmed
@@ -239,6 +353,7 @@ final class KnowledgeStore {
     /// Move one card to another shelf.
     func setCategory(_ key: String, for card: KnowledgeCard) {
         card.categoryKey = key
+        card.categoryChosen = true
         card.updatedAt = .now
         save()
     }
@@ -309,7 +424,7 @@ final class KnowledgeStore {
     /// Turn a networking failure into something the learner can act on.
     static func frenchMessage(for error: Error) -> String {
         if let network = error as? FlaunedexNetworkError, case .decoding = network {
-            return "La fiche reçue était illisible. Réessayez, en reformulant si besoin."
+            return "La fiche reçue était illisible. Réessayez."
         }
         return RecipeStore.frenchMessage(for: error)
     }

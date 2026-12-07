@@ -59,8 +59,9 @@ struct KnowledgeImage: View {
     }
 }
 
-/// One row of the collection: picture, title, the sentence to remember, and
-/// where the card stands in the review cycle.
+/// One row of the collection: picture, title, the start of the text, and
+/// where the card stands in the review cycle, or a bubble for a conversation
+/// with nothing kept yet.
 struct KnowledgeRow: View {
     let card: KnowledgeCard
     var symbol = "lightbulb"
@@ -79,13 +80,20 @@ struct KnowledgeRow: View {
                         Image(systemName: "star.fill").font(.caption2).foregroundStyle(Theme.treasure)
                     }
                 }
-                if let summary = card.summaryFR {
-                    Text(summary)
+                if let preview = card.summaryFR ?? (card.bodyFR.isEmpty ? nil : card.bodyFR) {
+                    Text(preview)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                 }
-                ReviewStatusLabel(card: card)
+                if card.isReviewable {
+                    ReviewStatusLabel(card: card)
+                } else {
+                    Label("\(card.chat.count / 2)", systemImage: "bubble.left.and.text.bubble.right")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Discussion, rien de gardé")
+                }
             }
             Spacer(minLength: 0)
         }

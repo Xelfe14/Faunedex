@@ -61,7 +61,7 @@ final class SpeciesChatStore {
             let answer = try await service.ask(context: briefing, history: species.chat, question: text,
                                                imageBase64: image, apiKey: keys.geminiKey)
             species.chat.append(ChatTurn(role: .user, text: text))
-            species.chat.append(ChatTurn(role: .model, text: answer))
+            species.chat.append(ChatTurn(reply: answer))
             save()
         } catch {
             errors[species.gbifKey] = Self.frenchMessage(for: error)

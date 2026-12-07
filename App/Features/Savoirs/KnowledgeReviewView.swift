@@ -9,7 +9,7 @@ import FlaunedexCore
 /// every card answered correctly once. Free practice goes through the whole
 /// collection without touching the schedule.
 struct KnowledgeReviewView: View {
-    @Query(sort: \KnowledgeCard.createdAt) private var cards: [KnowledgeCard]
+    @Query(sort: \KnowledgeCard.createdAt) private var allCards: [KnowledgeCard]
     @Query private var categories: [KnowledgeCategory]
     @Environment(KnowledgeStore.self) private var store
 
@@ -23,6 +23,9 @@ struct KnowledgeReviewView: View {
 
     /// Longest a session gets, so a backlog after a holiday stays manageable.
     private let sessionSize = 20
+
+    /// A conversation with nothing kept yet has nothing to review.
+    private var cards: [KnowledgeCard] { allCards.filter(\.isReviewable) }
 
     private var dueCards: [KnowledgeCard] {
         let now = Date.now
@@ -39,11 +42,8 @@ struct KnowledgeReviewView: View {
     var body: some View {
         Group {
             if cards.isEmpty {
-                EmptyStateView(
-                    title: "Rien à réviser",
-                    message: "Créez vos premières fiches dans Apprendre : elles arriveront ici pour être révisées.",
-                    systemImage: "rectangle.on.rectangle.angled"
-                )
+                EmptyStateView(title: "Rien à réviser", systemImage: "rectangle.on.rectangle.angled",
+                               tint: Theme.savoirs)
             } else if started, let card = current {
                 session(card)
             } else if started {
@@ -88,22 +88,21 @@ struct KnowledgeReviewView: View {
                     .font(Theme.display(22))
 
                 if due.isEmpty {
-                    Text(nextDueSentence)
+                    Label(nextDueSentence, systemImage: "calendar")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 32)
                 } else {
                     let newCount = due.filter { $0.review.isNew }.count
                     if newCount > 0 {
-                        Text("dont \(newCount) nouvelle\(newCount > 1 ? "s" : "")")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                        Label("\(newCount)", systemImage: "sparkle")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.savoirs)
+                            .accessibilityLabel("\(newCount) nouvelle\(newCount > 1 ? "s" : "")")
                     }
                     Button {
                         start(practice: false)
                     } label: {
-                        Label(due.count > sessionSize ? "Commencer (\(sessionSize) fiches)" : "Commencer",
+                        Label(due.count > sessionSize ? "Commencer (\(sessionSize))" : "Commencer",
                               systemImage: "play.fill")
                             .font(.headline)
                             .frame(maxWidth: .infinity)
@@ -116,15 +115,10 @@ struct KnowledgeReviewView: View {
                 Button {
                     start(practice: true)
                 } label: {
-                    Label("S'entraîner sur toutes les fiches", systemImage: "shuffle")
+                    Label("S'entraîner", systemImage: "shuffle")
                         .font(.subheadline.weight(.medium))
                 }
                 .padding(.top, 4)
-                Text("L'entraînement libre ne change pas le calendrier de révision.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 32)
             }
             .frame(maxWidth: .infinity)
             .padding(.bottom, 24)
@@ -133,23 +127,27 @@ struct KnowledgeReviewView: View {
 
     private var nextDueSentence: String {
         let upcoming = cards.compactMap(\.reviewDueAt).filter { $0 > .now }.min()
-        guard let upcoming else { return "Aucune révision prévue." }
+        guard let upcoming else { return "—" }
         let days = ReviewScheduler.daysUntil(upcoming, from: .now)
-        return "Prochaine révision \(ReviewScheduler.frenchDelay(days: days))."
+        let delay = ReviewScheduler.frenchDelay(days: days)
+        return delay.prefix(1).uppercased() + delay.dropFirst()
     }
 
     // MARK: Session
 
     private func session(_ card: KnowledgeCard) -> some View {
         VStack(spacing: 16) {
-            HStack {
-                Text(practice ? "Entraînement" : "Révision")
-                    .font(.caption.weight(.semibold))
+            HStack(spacing: 10) {
+                Image(systemName: practice ? "shuffle" : "rectangle.on.rectangle.angled")
                     .foregroundStyle(.secondary)
-                Spacer()
-                Text("\(queue.count) restante\(queue.count > 1 ? "s" : "")")
-                    .font(.caption.monospacedDigit())
+                    .accessibilityLabel(practice ? "Entraînement" : "Révision")
+                ProgressView(value: Double(answered), total: Double(max(answered + queue.count, 1)))
+                    .animation(.snappy, value: answered)
+                Text("\(queue.count)")
+                    .font(.caption.monospacedDigit().weight(.semibold))
                     .foregroundStyle(.secondary)
+                    .contentTransition(.numericText())
+                    .accessibilityLabel("\(queue.count) restante\(queue.count > 1 ? "s" : "")")
             }
             .padding(.horizontal)
 
@@ -164,15 +162,26 @@ struct KnowledgeReviewView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Theme.savoirs)
 
-                    Text(card.reviewQuestion)
-                        .font(Theme.display(21, weight: .semibold))
-                        .fixedSize(horizontal: false, vertical: true)
+                    Label {
+                        Text(card.reviewQuestion)
+                            .font(Theme.display(21, weight: .semibold))
+                            .fixedSize(horizontal: false, vertical: true)
+                    } icon: {
+                        Image(systemName: KnowledgePassage.Target.question.symbolName)
+                            .foregroundStyle(KnowledgePassage.Target.question.color)
+                    }
 
                     if revealed {
                         Divider()
-                        Text(card.reviewAnswer)
-                            .font(.body)
-                            .fixedSize(horizontal: false, vertical: true)
+                        Label {
+                            Text(card.reviewAnswer)
+                                .font(.body)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } icon: {
+                            Image(systemName: KnowledgePassage.Target.answer.symbolName)
+                                .foregroundStyle(KnowledgePassage.Target.answer.color)
+                        }
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
                         if let etymology = card.etymologyFR {
                             Label {
                                 Text(etymology)
@@ -184,26 +193,14 @@ struct KnowledgeReviewView: View {
                                     .foregroundStyle(Theme.savoirs)
                             }
                         }
-                        if !card.keyPoints.isEmpty {
-                            VStack(alignment: .leading, spacing: 6) {
-                                ForEach(Array(card.keyPoints.enumerated()), id: \.offset) { _, point in
-                                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                        Image(systemName: "checkmark.seal.fill")
-                                            .font(.caption2)
-                                            .foregroundStyle(Theme.savoirs)
-                                        Text(point).font(.subheadline)
-                                    }
-                                }
-                            }
-                            .padding(.top, 4)
-                        }
                         NavigationLink {
                             KnowledgeCardView(card: card)
                         } label: {
-                            Label("Ouvrir la fiche", systemImage: "doc.text")
-                                .font(.subheadline)
+                            Image(systemName: "arrow.up.right.square")
+                                .font(.title3)
                         }
-                        .padding(.top, 4)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .accessibilityLabel("Ouvrir la fiche")
                     }
                 }
                 .padding(18)
@@ -218,7 +215,7 @@ struct KnowledgeReviewView: View {
                 Button {
                     withAnimation(.easeOut(duration: 0.2)) { revealed = true }
                 } label: {
-                    Text("Afficher la réponse")
+                    Label("Réponse", systemImage: "eye")
                         .font(.headline)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
@@ -267,12 +264,19 @@ struct KnowledgeReviewView: View {
             Image(systemName: "checkmark.circle.fill")
                 .font(.system(size: 56))
                 .foregroundStyle(Theme.flora)
+                .symbolEffect(.bounce, value: answered)
             Text("Session terminée")
                 .font(Theme.display(22))
-            Text("\(answered) réponse\(answered > 1 ? "s" : "")\(missed > 0 ? ", dont \(missed) à revoir" : "").")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            Button("Revenir aux révisions") { reset() }
+            HStack(spacing: 18) {
+                Label("\(answered - missed)", systemImage: "checkmark")
+                    .foregroundStyle(Theme.flora)
+                if missed > 0 {
+                    Label("\(missed)", systemImage: "arrow.counterclockwise")
+                        .foregroundStyle(.orange)
+                }
+            }
+            .font(.headline.monospacedDigit())
+            Button("OK") { reset() }
                 .buttonStyle(.borderedProminent)
                 .padding(.top, 6)
         }

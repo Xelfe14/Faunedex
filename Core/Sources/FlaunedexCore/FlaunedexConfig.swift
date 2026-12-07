@@ -11,10 +11,14 @@ public enum FlaunedexConfig {
     public static let userAgent = "Flaunedex/1.0 (https://github.com/; taddeocarpinelli@gmail.com)"
 
     // MARK: Gemini
-    /// Stable, multimodal flagship Flash model (verified against ai.google.dev,
-    /// Aug 2026). Kept here as the single source of truth so it can be updated
-    /// in one place when Google rotates models.
-    public static let geminiModel = "gemini-3.6-flash"
+    /// Stable, multimodal Gemini 4 model (verified against ai.google.dev,
+    /// Dec 2026). From 1 January 2027 it costs what the Flash models cost
+    /// ($1.50 in, $7.50 out per million tokens, when 3.6 and 3.8 Flash double
+    /// to it), and it is a generation newer. It takes text, images and audio,
+    /// structured output, and `thinkingLevel` low to xhigh (not minimal), and
+    /// wants no temperature. Kept here as the single source of truth so it can
+    /// be updated in one place when Google rotates models.
+    public static let geminiModel = "gemini-4-hydrogen"
     /// Cheaper high-throughput fallback, used only if ever needed.
     public static let geminiFallbackModel = "gemini-3.5-flash-lite"
     public static let geminiBaseURL = URL(string: "https://generativelanguage.googleapis.com/v1beta")!

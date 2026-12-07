@@ -145,7 +145,7 @@ iPhone selected. Reinstalling over the app keeps everything it holds.
 
 ## How identification works (one scan)
 
-1. **Gemini** (`gemini-3.6-flash`, `thinking_level: low`, structured JSON) → French names, family,
+1. **Gemini** (`gemini-4-hydrogen`, `thinking_level: low`, structured JSON) → French names, family,
    realm, animal group, *spécificité*, *fun fact*, season, toxicity note, and — when unsure —
    candidates for review. What is sent, inline as base64, is a copy of the capture: a JPEG at most
    1600 px on its long edge, turned upright, and stripped of all metadata, so the GPS stays on the

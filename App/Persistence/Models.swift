@@ -343,6 +343,14 @@ final class KnowledgeCard {
     /// Never written by the model.
     var notes: String?
     var isFavorite: Bool = false
+    /// The conversation the card came out of, in Apprendre.
+    var chat: [ChatTurn] = []
+    /// What the learner kept from it: the card's text and its flashcard are
+    /// written from these, never from the whole conversation.
+    var passages: [KnowledgePassage] = []
+    /// The learner put the card on a shelf themselves: the model no longer
+    /// moves it.
+    var categoryChosen: Bool = false
 
     // MARK: Picture and link
 
@@ -410,7 +418,12 @@ final class KnowledgeCard {
         }
     }
 
-    func isDue(at now: Date = .now) -> Bool { review.isDue(at: now) }
+    func isDue(at now: Date = .now) -> Bool { isReviewable && review.isDue(at: now) }
+
+    /// A conversation with nothing kept yet has nothing to review.
+    var isReviewable: Bool {
+        !bodyFR.isEmpty || !(answer ?? "").isEmpty || !(summaryFR ?? "").isEmpty || !keyPoints.isEmpty
+    }
 
     /// The front of the flashcard. A card written by hand may have no question
     /// yet, and is still reviewable on its title.

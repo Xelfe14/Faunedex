@@ -279,7 +279,7 @@ struct RootTabView: View {
         case "fiches": NavigationStack { KnowledgeListView() }
         case "rubriques": KnowledgeCategoriesView()
         case "nouvelle-rubrique": CategoryEditorView(category: nil)
-        case "apprendre": NavigationStack { KnowledgeAskView() }
+        case "apprendre": NavigationStack { KnowledgeChatView(card: previewCards.first { !$0.chat.isEmpty }) }
         case "fiche":
             if let card = previewCards.first(where: { $0.title == "Photosynthèse" }) ?? previewCards.first {
                 NavigationStack { KnowledgeCardView(card: card) }
@@ -494,8 +494,8 @@ private struct SavoirsTabs: View {
             NavigationStack { KnowledgeListView() }
                 .tabItem { Label("Fiches", systemImage: "rectangle.stack.fill") }
                 .tag(SavoirsTab.fiches)
-            NavigationStack { KnowledgeAskView() }
-                .tabItem { Label("Apprendre", systemImage: "sparkles") }
+            NavigationStack { KnowledgeChatView() }
+                .tabItem { Label("Apprendre", systemImage: "bubble.left.and.text.bubble.right") }
                 .tag(SavoirsTab.apprendre)
             NavigationStack { KnowledgeReviewView() }
                 .tabItem { Label("Réviser", systemImage: "rectangle.on.rectangle.angled") }

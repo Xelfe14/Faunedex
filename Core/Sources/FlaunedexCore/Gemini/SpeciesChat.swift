@@ -8,12 +8,20 @@ public struct ChatTurn: Codable, Sendable, Equatable, Identifiable {
     public var role: Role
     public var text: String
     public var date: Date
+    /// For a model turn, the signature Gemini 4 wants back with it.
+    public var thoughtSignature: String?
 
-    public init(id: UUID = UUID(), role: Role, text: String, date: Date = .now) {
+    public init(id: UUID = UUID(), role: Role, text: String, date: Date = .now, thoughtSignature: String? = nil) {
         self.id = id
         self.role = role
         self.text = text
         self.date = date
+        self.thoughtSignature = thoughtSignature
+    }
+
+    /// The model's turn for a reply.
+    public init(reply: GeminiReply) {
+        self.init(role: .model, text: reply.text, thoughtSignature: reply.thoughtSignature)
     }
 }
 
@@ -107,25 +115,14 @@ public struct SpeciesChatService: Sendable {
         imageBase64: String?,
         mimeType: String = "image/jpeg"
     ) -> JSONValue {
-        let turns = history + [ChatTurn(role: .user, text: question)]
-        var contents: [JSONValue] = []
-        for (index, turn) in turns.enumerated() {
-            var parts: [JSONValue] = []
-            if index == 0 {
-                parts.append(.obj([("text", .str(SpeciesChatPrompt.briefing(context)))]))
-                if let imageBase64 {
-                    parts.append(.obj([("inlineData", .obj([
-                        ("mimeType", .str(mimeType)),
-                        ("data", .str(imageBase64)),
-                    ]))]))
-                }
-            }
-            parts.append(.obj([("text", .str(turn.text))]))
-            contents.append(.obj([
-                ("role", .str(turn.role == .user ? "user" : "model")),
-                ("parts", .arr(parts)),
-            ]))
+        var leading: [JSONValue] = [.obj([("text", .str(SpeciesChatPrompt.briefing(context)))])]
+        if let imageBase64 {
+            leading.append(.obj([("inlineData", .obj([
+                ("mimeType", .str(mimeType)),
+                ("data", .str(imageBase64)),
+            ]))]))
         }
+        let contents = GeminiConversation.contents(history: history, question: question, leading: leading)
         return .obj([
             ("systemInstruction", .obj([
                 ("parts", .arr([.obj([("text", .str(SpeciesChatPrompt.systemPrompt))])])),
@@ -152,48 +149,22 @@ public struct SpeciesChatService: Sendable {
 
     // MARK: Response parsing (pure)
 
-    private struct Envelope: Decodable {
-        struct Candidate: Decodable {
-            struct Content: Decodable {
-                struct Part: Decodable {
-                    let text: String?
-                    let thought: Bool?
-                }
-                let parts: [Part]?
-            }
-            let content: Content?
-        }
-        let candidates: [Candidate]?
-    }
-
     /// The answer's text, without any thought summary the model may include.
     public static func parseResponse(_ data: Data) throws -> String {
-        let envelope: Envelope
-        do {
-            envelope = try JSONDecoder().decode(Envelope.self, from: data)
-        } catch {
-            throw FlaunedexNetworkError.decoding("Gemini envelope: \(error)")
-        }
-        let text = (envelope.candidates?.first?.content?.parts ?? [])
-            .filter { $0.thought != true }
-            .compactMap(\.text)
-            .joined()
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { throw FlaunedexNetworkError.decoding("Gemini returned no answer") }
-        return text
+        try GeminiReply.parse(data).text
     }
 
     // MARK: Networked call
 
     public func ask(context: SpeciesChatContext, history: [ChatTurn], question: String,
-                    imageBase64: String?, apiKey: String) async throws -> String {
+                    imageBase64: String?, apiKey: String) async throws -> GeminiReply {
         let request = try makeRequest(context: context, history: history, question: question,
                                       imageBase64: imageBase64, apiKey: apiKey)
         let (data, response) = try await http.data(for: request)
         guard (200..<300).contains(response.statusCode) else {
             throw FlaunedexNetworkError.badStatus(response.statusCode)
         }
-        return try Self.parseResponse(data)
+        return try GeminiReply.parse(data)
     }
 }
 

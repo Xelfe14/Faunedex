@@ -2,8 +2,8 @@ import SwiftUI
 import SwiftData
 import FlaunedexCore
 
-/// One knowledge card: the picture, the explanation, what to remember, the
-/// review question, and the learner's notes.
+/// One knowledge card: the picture, the text written from the passages kept,
+/// the flashcard, and the conversation it came from.
 struct KnowledgeCardView: View {
     @Bindable var card: KnowledgeCard
 
@@ -12,38 +12,38 @@ struct KnowledgeCardView: View {
 
     @Query private var categories: [KnowledgeCategory]
 
-    @State private var showsAnswer = false
     @State private var noteDraft = ""
     @State private var editing = false
-    @State private var askingChange = false
     @State private var confirmingDelete = false
     @State private var confirmingReset = false
+
+    /// The card's text; a card from before passages may only have a summary.
+    private var text: String {
+        card.bodyFR.isEmpty ? (card.summaryFR ?? "") : card.bodyFR
+    }
 
     var body: some View {
         List {
             heroSection
             headerSection
             if let etymology = card.etymologyFR { etymologySection(etymology) }
-            if !card.bodyFR.isEmpty { bodySection }
-            if !card.keyPoints.isEmpty { keyPointsSection }
-            flashcardSection
-            if let fact = card.funFactFR { funFactSection(fact) }
-            notesSection
-            reviewSection
-            provenanceSection
+            if !text.isEmpty { bodySection }
+            if card.isReviewable { flashcardSection }
+            if !card.passages.isEmpty || store.polishing.contains(card.id) { passagesSection }
+            discussionSection
+            if card.notes != nil { notesSection }
+            sourceSection
         }
         .listStyle(.insetGrouped)
         .navigationTitle(card.title)
         .navigationBarTitleDisplayMode(.inline)
         .tint(Theme.savoirs)
         .toolbar { toolbar }
+        .animation(.default, value: card.bodyFR)
         .onAppear { noteDraft = card.notes ?? "" }
         .onDisappear(perform: commitNotes)
         .sheet(isPresented: $editing, onDismiss: { noteDraft = card.notes ?? "" }) {
             KnowledgeEditorView(card: card)
-        }
-        .sheet(isPresented: $askingChange) {
-            KnowledgeVariationSheet(card: card)
         }
         .confirmationDialog("Supprimer cette fiche ?", isPresented: $confirmingDelete, titleVisibility: .visible) {
             Button("Supprimer", role: .destructive) {
@@ -51,15 +51,11 @@ struct KnowledgeCardView: View {
                 dismiss()
             }
             Button("Annuler", role: .cancel) {}
-        } message: {
-            Text("Vos notes et l'historique de révision seront perdus.")
         }
-        .confirmationDialog("Recommencer l'apprentissage de cette fiche ?", isPresented: $confirmingReset,
+        .confirmationDialog("Recommencer l'apprentissage ?", isPresented: $confirmingReset,
                             titleVisibility: .visible) {
             Button("Recommencer", role: .destructive) { store.resetReview(of: card) }
             Button("Annuler", role: .cancel) {}
-        } message: {
-            Text("Elle redevient nouvelle et repasse dans les révisions dès aujourd'hui.")
         }
     }
 
@@ -82,19 +78,13 @@ struct KnowledgeCardView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(card.title.isEmpty ? "Sans titre" : card.title)
                     .font(Theme.display(24))
-                HStack(spacing: 6) {
+                HStack(spacing: 8) {
                     categoryMenu
-                    Chip(text: card.source.frenchLabel, systemImage: card.source.symbolName, tint: .secondary)
-                }
-                if let summary = card.summaryFR {
-                    Text(summary)
-                        .font(.callout.weight(.medium))
-                        .foregroundStyle(.primary)
-                }
-                if !card.tags.isEmpty {
-                    Text(card.tags.map { "#\($0)" }.joined(separator: " "))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                    if card.isReviewable {
+                        ReviewStatusLabel(card: card)
+                        ReviewBoxMeter(box: card.reviewBox)
+                    }
                 }
             }
             .padding(.vertical, 4)
@@ -130,18 +120,18 @@ struct KnowledgeCardView: View {
             Label {
                 Text(etymology)
                     .font(.subheadline)
+                    .italic()
                     .fixedSize(horizontal: false, vertical: true)
             } icon: {
                 Image(systemName: "text.book.closed").foregroundStyle(Theme.savoirs)
             }
-        } header: {
-            Text("Étymologie")
+            .accessibilityLabel("Étymologie : \(etymology)")
         }
     }
 
     private var bodySection: some View {
-        Section("L'essentiel") {
-            ForEach(Array(card.bodyFR.components(separatedBy: "\n\n").enumerated()), id: \.offset) { _, paragraph in
+        Section {
+            ForEach(Array(text.components(separatedBy: "\n\n").enumerated()), id: \.offset) { _, paragraph in
                 Text(paragraph)
                     .font(.body)
                     .fixedSize(horizontal: false, vertical: true)
@@ -149,108 +139,112 @@ struct KnowledgeCardView: View {
         }
     }
 
-    private var keyPointsSection: some View {
-        Section("À retenir") {
-            ForEach(Array(card.keyPoints.enumerated()), id: \.offset) { _, point in
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Image(systemName: "checkmark.seal.fill")
-                        .font(.footnote)
-                        .foregroundStyle(Theme.savoirs)
-                    Text(point)
-                        .font(.subheadline)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-        }
-    }
-
     private var flashcardSection: some View {
         Section {
-            Text(card.reviewQuestion)
-                .font(.subheadline.weight(.semibold))
-            if showsAnswer {
-                Text(card.reviewAnswer)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .transition(.opacity)
-            } else {
-                Button {
-                    withAnimation { showsAnswer = true }
-                } label: {
-                    Label("Afficher la réponse", systemImage: "eye")
-                        .font(.subheadline)
-                }
-            }
-        } header: {
-            Text("Question de révision")
+            FlashcardView(question: card.reviewQuestion, answer: card.reviewAnswer)
+                .id(card.reviewQuestion + card.reviewAnswer)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
         }
     }
 
-    private func funFactSection(_ fact: String) -> some View {
+    /// What was kept, and where it went. A passage swiped away is taken out
+    /// of the card, which is rewritten without it.
+    private var passagesSection: some View {
         Section {
-            Label {
-                Text(fact).font(.subheadline)
-            } icon: {
-                Image(systemName: "sparkles").foregroundStyle(Theme.treasure)
+            DisclosureGroup {
+                ForEach(card.passages) { passage in
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Image(systemName: passage.target.symbolName)
+                            .foregroundStyle(passage.target.color)
+                            .accessibilityLabel(passage.target.frenchLabel)
+                        Text(passage.text)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    .swipeActions {
+                        Button(role: .destructive) {
+                            store.removePassage(passage, from: card)
+                        } label: {
+                            Label("Retirer", systemImage: "trash")
+                        }
+                    }
+                }
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "highlighter").foregroundStyle(Theme.savoirs)
+                    PassageCounters(passages: card.passages)
+                    Spacer(minLength: 0)
+                    if store.polishing.contains(card.id) {
+                        Image(systemName: "wand.and.stars")
+                            .foregroundStyle(Theme.savoirs)
+                            .symbolEffect(.pulse, options: .repeating)
+                    }
+                }
             }
-        } header: {
-            Text("Le saviez-vous ?")
+            if let error = store.polishErrors[card.id] {
+                Button {
+                    Task { await store.polish(card) }
+                } label: {
+                    Label(error, systemImage: "arrow.clockwise")
+                        .font(.footnote)
+                        .foregroundStyle(.orange)
+                }
+            }
+        }
+    }
+
+    private var discussionSection: some View {
+        Section {
+            NavigationLink {
+                KnowledgeChatView(card: card)
+            } label: {
+                Label {
+                    HStack {
+                        Text("Discussion")
+                        Spacer()
+                        if !card.chat.isEmpty {
+                            Text("\(card.chat.count / 2)")
+                                .font(.subheadline.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                } icon: {
+                    Image(systemName: "bubble.left.and.text.bubble.right.fill")
+                        .foregroundStyle(Theme.savoirs)
+                }
+            }
         }
     }
 
     private var notesSection: some View {
         Section {
-            TextField("Ce que vous voulez ajouter, vos exemples, vos liens…", text: $noteDraft, axis: .vertical)
-                .lineLimit(2...8)
-                .font(.subheadline)
-                .onSubmit(commitNotes)
-        } header: {
-            Text("Mes notes")
-        }
-    }
-
-    private var reviewSection: some View {
-        Section {
-            HStack {
-                ReviewStatusLabel(card: card)
-                Spacer()
-                ReviewBoxMeter(box: card.reviewBox)
-            }
-            if card.reviewCount > 0 {
-                Text("Révisée \(card.reviewCount) fois\(card.lapseCount > 0 ? ", oubliée \(card.lapseCount) fois" : "")")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Button("Recommencer l'apprentissage") { confirmingReset = true }
+            Label {
+                TextField("Notes", text: $noteDraft, axis: .vertical)
+                    .lineLimit(1...8)
                     .font(.subheadline)
+                    .onSubmit(commitNotes)
+            } icon: {
+                Image(systemName: "pencil.line").foregroundStyle(.secondary)
             }
-        } header: {
-            Text("Révision")
         }
     }
 
-    private var provenanceSection: some View {
-        Section {
-            if let prompt = card.originalPrompt, card.source != .manual {
-                LabeledContent("Demandé", value: prompt)
-                    .font(.caption)
-            }
-            if let url = card.articleURL {
-                Link(destination: url) {
-                    Label("En savoir plus sur Wikipédia", systemImage: "book")
-                        .font(.subheadline)
+    @ViewBuilder private var sourceSection: some View {
+        if card.articleURL != nil || card.imageURLString != nil {
+            Section {
+                if let url = card.articleURL {
+                    Link(destination: url) {
+                        Label("Wikipédia", systemImage: "book")
+                            .font(.subheadline)
+                    }
                 }
-            }
-            if card.imageURLString != nil {
-                AttributionLabel(prefix: "Image", artist: card.imageArtist,
-                                 licenseShort: card.imageLicenseShort,
-                                 licenseURLString: card.imageLicenseURL,
-                                 sourcePageURLString: card.imageSourcePageURL)
-            }
-        } header: {
-            Text("Source")
-        } footer: {
-            if card.source != .manual {
-                Text("Les fiches écrites par un modèle peuvent contenir des erreurs. Vérifiez ce qui compte avant de l'apprendre par cœur.")
+                if card.imageURLString != nil {
+                    AttributionLabel(prefix: "Image", artist: card.imageArtist,
+                                     licenseShort: card.imageLicenseShort,
+                                     licenseURLString: card.imageLicenseURL,
+                                     sourcePageURLString: card.imageSourcePageURL)
+                }
             }
         }
     }
@@ -276,15 +270,16 @@ struct KnowledgeCardView: View {
                     Label("Modifier la fiche", systemImage: "square.and.pencil")
                 }
                 Button {
-                    askingChange = true
-                } label: {
-                    Label("Demander une modification", systemImage: "sparkles")
-                }
-                .disabled(!store.hasGeminiKey)
-                Button {
                     Task { await store.refreshPicture(for: card) }
                 } label: {
                     Label("Chercher une image", systemImage: "photo")
+                }
+                if card.reviewCount > 0 {
+                    Button {
+                        confirmingReset = true
+                    } label: {
+                        Label("Recommencer l'apprentissage", systemImage: "arrow.counterclockwise")
+                    }
                 }
                 Divider()
                 Button(role: .destructive) {
@@ -304,73 +299,49 @@ struct KnowledgeCardView: View {
     }
 }
 
-/// Ask the model to change a card that already exists.
-struct KnowledgeVariationSheet: View {
-    let card: KnowledgeCard
+/// The flashcard: the question, and the answer on its back. A tap turns it.
+struct FlashcardView: View {
+    let question: String
+    let answer: String
 
-    @Environment(KnowledgeStore.self) private var store
-    @Environment(\.dismiss) private var dismiss
-    @State private var change = ""
-    @State private var errorMessage: String?
-
-    private let ideas = ["ajoute l'étymologie", "plus simple", "plus détaillée", "ajoute les dates clés",
-                         "avec un exemple de la vie courante", "une autre question de révision"]
+    @State private var turned = false
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField("Ce que vous voulez changer", text: $change, axis: .vertical)
-                        .lineLimit(2...5)
-                } header: {
-                    Text("Votre demande")
-                } footer: {
-                    Text("La fiche actuelle est envoyée à Gemini, qui l'adapte plutôt que d'en écrire une autre. Vos notes et vos révisions ne sont pas touchées.")
-                }
-
-                Section("Suggestions") {
-                    ForEach(ideas, id: \.self) { idea in
-                        Button(idea) { change = idea }
-                            .font(.subheadline)
-                    }
-                }
-
-                if let errorMessage {
-                    Section {
-                        Label(errorMessage, systemImage: "exclamationmark.triangle")
-                            .font(.subheadline).foregroundStyle(.orange)
-                    }
-                }
-            }
-            .navigationTitle("Modifier avec Gemini")
-            .navigationBarTitleDisplayMode(.inline)
-            .tint(Theme.savoirs)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Annuler") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    if store.isWorking {
-                        ProgressView()
-                    } else {
-                        Button("Demander", action: submit)
-                            .disabled(change.trimmingCharacters(in: .whitespaces).isEmpty)
-                    }
-                }
-            }
+        ZStack {
+            side(question, target: .question)
+                .opacity(turned ? 0 : 1)
+            side(answer, target: .answer)
+                .opacity(turned ? 1 : 0)
+                .rotation3DEffect(.degrees(180), axis: (x: 0, y: 1, z: 0))
         }
+        .rotation3DEffect(.degrees(turned ? 180 : 0), axis: (x: 0, y: 1, z: 0), perspective: 0.4)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            withAnimation(.spring(duration: 0.5)) { turned.toggle() }
+        }
+        .sensoryFeedback(.selection, trigger: turned)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(turned ? answer : question)
+        .accessibilityHint("Touchez pour retourner")
+        .accessibilityAddTraits(.isButton)
     }
 
-    private func submit() {
-        errorMessage = nil
-        Task {
-            do {
-                try await store.revise(card, change: change.trimmingCharacters(in: .whitespacesAndNewlines))
-                dismiss()
-            } catch {
-                errorMessage = (error as? LocalizedError)?.errorDescription
-                    ?? KnowledgeStore.frenchMessage(for: error)
-            }
+    private func side(_ text: String, target: KnowledgePassage.Target) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Image(systemName: target.symbolName)
+                .font(.title3)
+                .foregroundStyle(target.color)
+            Text(text)
+                .font(target == .question ? .body.weight(.semibold) : .body)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
         }
+        .frame(maxWidth: .infinity, minHeight: 130, alignment: .topLeading)
+        .padding(16)
+        .background(target.color.opacity(0.10), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(target.color.opacity(0.35), lineWidth: 1)
+        )
     }
 }

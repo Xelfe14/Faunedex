@@ -48,8 +48,6 @@ struct KnowledgeCategoriesView: View {
                         list.move(fromOffsets: from, toOffset: to)
                         store.persistCategoryOrder(list)
                     }
-                } footer: {
-                    Text("Touchez une rubrique pour la renommer ou changer son icône. Balayez-la vers la gauche pour la supprimer : ses fiches passent dans Divers. Gemini range chaque nouvelle fiche dans l'une de vos rubriques.")
                 }
 
                 Section {

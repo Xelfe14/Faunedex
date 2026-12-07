@@ -27,9 +27,6 @@ struct ConversationMessages: View {
                 Spacer()
             }
             if species.chat.isEmpty && chat.pending[species.gbifKey] == nil {
-                Text("Posez vos questions sur cette espèce ou sur votre photo. Dans une réponse, sélectionnez un passage puis touchez « Surligner » : il s'ajoute à la fiche.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
                 FlowRow(spacing: 8) {
                     ForEach(suggestions, id: \.self) { suggestion in
                         Button {
@@ -57,13 +54,7 @@ struct ConversationMessages: View {
 
             if let question = chat.pending[species.gbifKey] {
                 UserBubble(text: question, tint: Theme.accent(for: species.realm))
-                HStack(spacing: 8) {
-                    ProgressView()
-                    Text("Gemini rédige sa réponse…")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.leading, 4)
+                TypingIndicator(tint: Theme.accent(for: species.realm))
             }
 
             if let error = chat.errors[species.gbifKey] {
@@ -131,12 +122,13 @@ private struct AnswerBubble: View {
                 Button {
                     chat.highlight(turn.text, from: turn, on: species)
                 } label: {
-                    Label("Ajouter toute la réponse à la fiche", systemImage: "highlighter")
-                        .font(.caption.weight(.medium))
+                    Image(systemName: "highlighter")
+                        .font(.footnote.weight(.medium))
+                        .padding(6)
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
-                .padding(.leading, 4)
+                .accessibilityLabel("Toute la réponse sur la fiche")
             }
         }
         .padding(.trailing, 24)
@@ -235,18 +227,44 @@ struct SpeciesChatView: View {
         .confirmationDialog("Effacer la discussion ?", isPresented: $confirmingClear, titleVisibility: .visible) {
             Button("Effacer", role: .destructive) { chat.clearConversation(of: species) }
             Button("Annuler", role: .cancel) {}
-        } message: {
-            Text("Les passages surlignés restent sur la fiche.")
         }
     }
 }
 
-/// Selectable text whose edit menu offers "Surligner". SwiftUI's own selectable
-/// text can't add an action to that menu, so this is a read-only UITextView.
+/// Selectable text whose edit menu offers its own actions ("Surligner", or
+/// Fiche, Question, Réponse in Savoirs) ahead of Copy, with the passages
+/// already kept marked in their colour. SwiftUI's own selectable text can't
+/// add an action to that menu, so this is a read-only UITextView.
 struct HighlightableText: UIViewRepresentable {
+    struct Mark: Equatable {
+        let text: String
+        let color: UIColor
+    }
+
+    struct Action {
+        let title: String
+        let systemImage: String
+        let perform: (String) -> Void
+    }
+
     let text: String
-    let highlights: [String]
-    let onHighlight: (String) -> Void
+    let marks: [Mark]
+    let actions: [Action]
+
+    init(text: String, marks: [Mark], actions: [Action]) {
+        self.text = text
+        self.marks = marks
+        self.actions = actions
+    }
+
+    /// One action, "Surligner", and yellow marks.
+    init(text: String, highlights: [String], onHighlight: @escaping (String) -> Void) {
+        self.init(
+            text: text,
+            marks: highlights.map { Mark(text: $0, color: .systemYellow) },
+            actions: [Action(title: "Surligner", systemImage: "highlighter", perform: onHighlight)]
+        )
+    }
 
     func makeUIView(context: Context) -> UITextView {
         let view = UITextView()
@@ -263,8 +281,8 @@ struct HighlightableText: UIViewRepresentable {
     }
 
     func updateUIView(_ view: UITextView, context: Context) {
-        context.coordinator.onHighlight = onHighlight
-        let attributed = Self.attributed(text, highlights: highlights)
+        context.coordinator.actions = actions
+        let attributed = Self.attributed(text, marks: marks)
         if view.attributedText != attributed {
             view.attributedText = attributed
         }
@@ -276,25 +294,27 @@ struct HighlightableText: UIViewRepresentable {
         return CGSize(width: width, height: ceil(size.height))
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator(onHighlight: onHighlight) }
+    func makeCoordinator() -> Coordinator { Coordinator(actions: actions) }
 
-    static func attributed(_ text: String, highlights: [String]) -> NSAttributedString {
+    static func attributed(_ text: String, marks: [Mark]) -> NSAttributedString {
         let result = NSMutableAttributedString(string: text, attributes: [
             .font: UIFont.preferredFont(forTextStyle: .subheadline),
             .foregroundColor: UIColor.label,
         ])
-        for range in HighlightRanges.ranges(of: highlights, in: text) {
-            result.addAttribute(.backgroundColor, value: UIColor.systemYellow.withAlphaComponent(0.4),
-                                range: NSRange(range, in: text))
+        for mark in marks {
+            for range in HighlightRanges.ranges(of: [mark.text], in: text) {
+                result.addAttribute(.backgroundColor, value: mark.color.withAlphaComponent(0.35),
+                                    range: NSRange(range, in: text))
+            }
         }
         return result
     }
 
     final class Coordinator: NSObject, UITextViewDelegate {
-        var onHighlight: (String) -> Void
+        var actions: [Action]
 
-        init(onHighlight: @escaping (String) -> Void) {
-            self.onHighlight = onHighlight
+        init(actions: [Action]) {
+            self.actions = actions
         }
 
         func textView(_ textView: UITextView, editMenuForTextIn range: NSRange,
@@ -303,11 +323,13 @@ struct HighlightableText: UIViewRepresentable {
                 return UIMenu(children: suggestedActions)
             }
             let passage = String(textView.text[swiftRange])
-            let highlight = UIAction(title: "Surligner", image: UIImage(systemName: "highlighter")) { [weak self, weak textView] _ in
-                self?.onHighlight(passage)
-                textView?.selectedRange = NSRange(location: 0, length: 0)
+            let own = actions.map { action in
+                UIAction(title: action.title, image: UIImage(systemName: action.systemImage)) { [weak textView] _ in
+                    action.perform(passage)
+                    textView?.selectedRange = NSRange(location: 0, length: 0)
+                }
             }
-            return UIMenu(children: [highlight] + suggestedActions)
+            return UIMenu(children: own + suggestedActions)
         }
     }
 }

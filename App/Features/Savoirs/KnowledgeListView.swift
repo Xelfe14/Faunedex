@@ -29,7 +29,7 @@ struct KnowledgeListView: View {
     /// Search covers everything written on the card, the learner's notes
     /// included.
     private func matches(_ card: KnowledgeCard, _ query: String) -> Bool {
-        [card.title, card.summaryFR, card.bodyFR, card.notes, card.question, card.answer]
+        [card.title, card.summaryFR, card.bodyFR, card.notes, card.question, card.answer, card.etymologyFR]
             .compactMap { $0 }
             .contains { $0.localizedCaseInsensitiveContains(query) }
         || card.keyPoints.contains { $0.localizedCaseInsensitiveContains(query) }
@@ -54,11 +54,7 @@ struct KnowledgeListView: View {
     var body: some View {
         Group {
             if cards.isEmpty {
-                EmptyStateView(
-                    title: "Aucune fiche",
-                    message: "Demandez une fiche sur n'importe quel sujet, ou écrivez la vôtre. Elles s'ajouteront ici.",
-                    systemImage: "lightbulb"
-                )
+                EmptyStateView(title: "Aucune fiche", systemImage: "rectangle.stack", tint: Theme.savoirs)
                 .canvasBackground()
             } else {
                 list
@@ -84,16 +80,13 @@ struct KnowledgeListView: View {
                 pendingDeletion = nil
             }
             Button("Annuler", role: .cancel) { pendingDeletion = nil }
-        } message: {
-            Text("Vos notes et l'historique de révision de cette fiche seront perdus.")
         }
     }
 
     private var list: some View {
         List {
             if shelves.isEmpty {
-                ContentUnavailableView("Rien ne correspond", systemImage: "magnifyingglass",
-                                       description: Text("Changez de recherche ou de filtre."))
+                ContentUnavailableView.search(text: search)
             }
             ForEach(shelves, id: \.category.key) { shelf in
                 Section {
@@ -129,8 +122,6 @@ struct KnowledgeListView: View {
                 } label: {
                     Label("Gérer les rubriques", systemImage: "folder.badge.gearshape")
                 }
-            } footer: {
-                Text("Créez vos propres rubriques, renommez-les, changez leur icône ou leur ordre.")
             }
         }
         .listStyle(.insetGrouped)

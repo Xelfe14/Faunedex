@@ -32,17 +32,23 @@ public struct RecipeGenerationService: Sendable {
         URL(string: "\(FlaunedexConfig.geminiBaseURL.absoluteString)/models/\(model):generateContent")!
     }
 
+    /// `allowsProposals` lets a general request come back as several dishes
+    /// to choose from (`RecipeIdeas`) instead of one recipe.
     public static func requestBody(
         request: RecipeRequest,
         revision: Revision? = nil,
-        thinkingLevel: GeminiIdentificationService.ThinkingLevel = .low
+        thinkingLevel: GeminiIdentificationService.ThinkingLevel = .low,
+        allowsProposals: Bool = false
     ) -> JSONValue {
         var instruction = RecipeSchema.userInstruction(request: request)
         if let revision {
             instruction += "\n\n" + RecipeSchema.revisionInstruction(
                 existing: revision.existingText, change: revision.change
             )
+        } else if allowsProposals {
+            instruction += "\n\n" + RecipeIdeas.instruction
         }
+        let schema = allowsProposals && revision == nil ? RecipeIdeas.responseSchema : RecipeSchema.responseSchema
         return .obj([
             ("systemInstruction", .obj([
                 ("parts", .arr([.obj([("text", .str(RecipeSchema.systemPrompt))])])),
@@ -55,7 +61,7 @@ public struct RecipeGenerationService: Sendable {
             ])),
             ("generationConfig", .obj([
                 ("responseMimeType", .str("application/json")),
-                ("responseSchema", RecipeSchema.responseSchema),
+                ("responseSchema", schema),
                 // No temperature: Google asks for the default (1.0) on every
                 // Gemini 3 model and warns that lower values can make it loop.
                 // The default already keeps two requests for "tarte aux pommes"
@@ -70,7 +76,8 @@ public struct RecipeGenerationService: Sendable {
         request: RecipeRequest,
         apiKey: String,
         revision: Revision? = nil,
-        thinkingLevel: GeminiIdentificationService.ThinkingLevel = .low
+        thinkingLevel: GeminiIdentificationService.ThinkingLevel = .low,
+        allowsProposals: Bool = false
     ) throws -> URLRequest {
         guard !apiKey.isEmpty else { throw FlaunedexNetworkError.missingAPIKey }
         var urlRequest = URLRequest(url: Self.endpointURL(model: model))
@@ -78,7 +85,7 @@ public struct RecipeGenerationService: Sendable {
         urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
         urlRequest.setValue(apiKey, forHTTPHeaderField: "x-goog-api-key")
         urlRequest.httpBody = try Self.requestBody(
-            request: request, revision: revision, thinkingLevel: thinkingLevel
+            request: request, revision: revision, thinkingLevel: thinkingLevel, allowsProposals: allowsProposals
         ).encoded()
         return urlRequest
     }
@@ -97,6 +104,16 @@ public struct RecipeGenerationService: Sendable {
     }
 
     public static func parseResponse(_ data: Data) throws -> RecipeDraft {
+        try parsePayload(payloadData(data))
+    }
+
+    /// The answer to a request that allowed proposals.
+    public static func parseAnswer(_ data: Data) throws -> RecipeAnswer {
+        try RecipeIdeas.parsePayload(payloadData(data))
+    }
+
+    /// The JSON the model wrote inside its text part.
+    static func payloadData(_ data: Data) throws -> Data {
         let wrapper: GenerateContentResponse
         do {
             wrapper = try JSONDecoder().decode(GenerateContentResponse.self, from: data)
@@ -109,7 +126,7 @@ public struct RecipeGenerationService: Sendable {
         guard !text.isEmpty, let payload = text.data(using: .utf8) else {
             throw FlaunedexNetworkError.decoding("Gemini returned no text part")
         }
-        return try parsePayload(payload)
+        return payload
     }
 
     /// Decode the recipe object the model wrote inside its text part.
@@ -137,6 +154,16 @@ public struct RecipeGenerationService: Sendable {
             throw FlaunedexNetworkError.badStatus(response.statusCode)
         }
         return try Self.parseResponse(data)
+    }
+
+    /// A recipe for a precise dish, or dishes to choose from for a general request.
+    public func answer(request: RecipeRequest, apiKey: String) async throws -> RecipeAnswer {
+        let urlRequest = try makeRequest(request: request, apiKey: apiKey, allowsProposals: true)
+        let (data, response) = try await http.data(for: urlRequest)
+        guard (200..<300).contains(response.statusCode) else {
+            throw FlaunedexNetworkError.badStatus(response.statusCode)
+        }
+        return try Self.parseAnswer(data)
     }
 }
 
