@@ -1,6 +1,7 @@
 #if DEBUG
 import Foundation
 import SwiftData
+import UIKit
 import FlaunedexCore
 
 /// Debug-only demo content so the app can be explored (and screenshotted)
@@ -85,6 +86,9 @@ enum SampleData {
         }
         seedRecipes(into: context)
         seedKnowledge(into: context)
+        // The plants at home point to species inserted above.
+        try? context.save()
+        seedHousePlants(into: context)
         try? context.save()
     }
 
@@ -517,6 +521,168 @@ enum SampleData {
             months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
             toxicity: "Ne jamais approcher ni nourrir un animal sauvage.",
             places: [Place(lat: 45.7640, lon: 4.8357, country: "FR")]
+        ),
+        // Three plants at home, for Flore's "Chez moi".
+        Spec(
+            gbifKey: 2868241,
+            scientificName: "Monstera deliciosa",
+            frenchName: "Faux philodendron",
+            englishName: "Swiss cheese plant",
+            family: "Araceae",
+            realm: .plant, animalGroup: nil,
+            range: [],
+            conservation: nil,
+            imageURL: "https://upload.wikimedia.org/wikipedia/commons/thumb/2/2e/Monstera_deliciosa2.jpg/500px-Monstera_deliciosa2.jpg",
+            wikipediaURL: "https://fr.wikipedia.org/wiki/Faux_philodendron",
+            specificite: "Une liane des forêts tropicales du Mexique et d'Amérique centrale, devenue l'une des plantes d'intérieur les plus répandues. Ses grandes feuilles vernissées se découpent et se percent en grandissant ; ses racines aériennes l'aident à grimper.",
+            funFact: "Dans son pays d'origine, son fruit mûr se mange, d'où son nom d'espèce, deliciosa. Encore vert, il irrite fortement la bouche.",
+            months: [],
+            toxicity: "Feuilles et tiges irritantes si on les mâchonne : à tenir loin des chats, des chiens et des jeunes enfants.",
+            places: [Place(lat: 48.8606, lon: 2.3376, country: "FR")]
+        ),
+        Spec(
+            gbifKey: 2868323,
+            scientificName: "Epipremnum aureum",
+            frenchName: "Pothos",
+            englishName: "Golden pothos",
+            family: "Araceae",
+            realm: .plant, animalGroup: nil,
+            range: [],
+            conservation: nil,
+            imageURL: "https://upload.wikimedia.org/wikipedia/commons/thumb/6/62/Money_Plant_%28Epipremnum_aureum%29_4.jpg/500px-Money_Plant_%28Epipremnum_aureum%29_4.jpg",
+            wikipediaURL: "https://fr.wikipedia.org/wiki/Epipremnum_aureum",
+            specificite: "Une liane de Polynésie française aux feuilles en cœur panachées de jaune. Très tolérante, elle retombe d'une étagère ou grimpe sur un tuteur, et se bouture dans un simple verre d'eau.",
+            funFact: "Elle ne fleurit presque jamais, en culture comme dans la nature : c'est pourquoi les botanistes ont longtemps hésité sur le genre auquel la rattacher.",
+            months: [],
+            toxicity: "Toxique pour les chats et les chiens s'ils la mâchonnent.",
+            places: [Place(lat: 48.8606, lon: 2.3376, country: "FR")]
+        ),
+        Spec(
+            gbifKey: 11041822,
+            scientificName: "Dracaena trifasciata",
+            frenchName: "Langue de belle-mère",
+            englishName: "Snake plant",
+            family: "Asparagaceae",
+            realm: .plant, animalGroup: nil,
+            range: [],
+            conservation: nil,
+            imageURL: "https://upload.wikimedia.org/wikipedia/commons/thumb/f/fb/Snake_Plant_%28Sansevieria_trifasciata_%27Laurentii%27%29.jpg/500px-Snake_Plant_%28Sansevieria_trifasciata_%27Laurentii%27%29.jpg",
+            wikipediaURL: "https://fr.wikipedia.org/wiki/Sansevieria_trifasciata",
+            specificite: "Une plante succulente d'Afrique de l'Ouest tropicale, aux feuilles dressées et rigides, rayées de vert sombre. Elle garde l'eau dans ses feuilles et supporte l'oubli bien mieux que l'excès d'eau.",
+            funFact: "Longtemps rangée parmi les sansevières, elle a rejoint les dracénas quand l'analyse de leur ADN a montré qu'elle en faisait partie.",
+            months: [],
+            toxicity: "Toxique pour les chats et les chiens s'ils la mâchonnent.",
+            places: [Place(lat: 48.8606, lon: 2.3376, country: "FR")]
+        ),
+    ]
+
+    // MARK: - Plants at home
+
+    /// The three plants at home, with their care cards written out, and a
+    /// question about a yellow leaf sent with a photo.
+    static func seedHousePlants(into context: ModelContext) {
+        let existing = (try? context.fetch(FetchDescriptor<HousePlant>())) ?? []
+        guard existing.isEmpty else { return }
+        let species = (try? context.fetch(FetchDescriptor<Species>())) ?? []
+
+        for (index, sample) in housePlants.enumerated() {
+            guard let match = species.first(where: { $0.gbifKey == sample.gbifKey }) else { continue }
+            let plant = HousePlant(sightingID: nil, photoRelativePath: "")
+            plant.nickname = sample.nickname
+            plant.speciesKey = match.gbifKey
+            plant.scientificName = match.scientificName
+            plant.frenchName = match.frenchName
+            plant.care = sample.care
+            plant.createdAt = Date().addingTimeInterval(-Double(3 - index) * 86_400)
+            if index == 0 {
+                let question = ChatTurn(role: .user, text: "Une feuille du bas jaunit, c'est grave ?")
+                plant.chat = [
+                    question,
+                    ChatTurn(role: .model, text: "Une seule feuille du bas qui jaunit, c'est le plus souvent une vieille feuille que la plante abandonne : rien de grave si les nouvelles sont belles.\n\nSi plusieurs jaunissent en même temps et que la terre reste humide plusieurs jours, c'est un excès d'eau. Enfoncez un doigt dans la terre : arrosez seulement quand les trois premiers centimètres sont secs, et videz la soucoupe."),
+                ]
+                if let photo = yellowLeafPhoto(), let name = try? PhotoStore(folder: "Plants").save(photo, id: UUID()) {
+                    plant.chatPhotos = [ChatPhoto(messageID: question.id, name: name)]
+                }
+            }
+            context.insert(plant)
+        }
+    }
+
+    /// A drawn yellow leaf, standing in for the photo of one.
+    private static func yellowLeafPhoto() -> Data? {
+        let size = CGSize(width: 600, height: 600)
+        let image = UIGraphicsImageRenderer(size: size).image { context in
+            UIColor(red: 0.86, green: 0.89, blue: 0.80, alpha: 1).setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            let configuration = UIImage.SymbolConfiguration(pointSize: 360, weight: .regular)
+            let leaf = UIImage(systemName: "leaf.fill", withConfiguration: configuration)?
+                .withTintColor(UIColor(red: 0.85, green: 0.70, blue: 0.20, alpha: 1), renderingMode: .alwaysOriginal)
+            leaf?.draw(in: CGRect(x: 110, y: 110, width: 380, height: 380))
+        }
+        return image.jpegData(compressionQuality: 0.85)
+    }
+
+    private struct HousePlantSample {
+        let gbifKey: Int
+        let nickname: String?
+        let care: PlantCare
+    }
+
+    private static let housePlants: [HousePlantSample] = [
+        HousePlantSample(
+            gbifKey: 2868241,
+            nickname: "Le monstera du salon",
+            care: PlantCare(
+                waterPerMonthGrowing: 4, waterPerMonthResting: 2,
+                whenToWater: "Quand les 3 premiers centimètres de terre sont secs : arrosez jusqu'à ce que l'eau coule dessous, puis videz la soucoupe.",
+                tooMuchWater: ["Feuilles du bas qui jaunissent", "Taches brunes cernées de jaune", "Terre humide qui sent le moisi"],
+                tooLittleWater: ["Feuilles qui retombent et s'enroulent", "Bords bruns et secs"],
+                light: .bright,
+                placement: "À un ou deux mètres d'une fenêtre est ou ouest, à l'abri du soleil de midi.",
+                tooMuchLight: ["Taches brûlées, décolorées", "Feuilles ternes et jaunâtres"],
+                tooLittleLight: ["Nouvelles feuilles sans découpes", "Tiges qui s'allongent vers la fenêtre"],
+                watch: [
+                    PlantWatch(kind: .toxicity, text: "Toxique pour les chats, les chiens et les enfants s'il est mâchonné."),
+                    PlantWatch(kind: .temperature, text: "Jamais sous 12 °C ; loin des radiateurs et des courants d'air."),
+                    PlantWatch(kind: .other, text: "Dépoussiérez les feuilles avec un chiffon humide."),
+                ]
+            )
+        ),
+        HousePlantSample(
+            gbifKey: 2868323,
+            nickname: nil,
+            care: PlantCare(
+                waterPerMonthGrowing: 4, waterPerMonthResting: 2,
+                whenToWater: "Quand la moitié de la terre est sèche ; des feuilles un peu molles sont le signal.",
+                tooMuchWater: ["Feuilles jaunes, d'abord en bas", "Taches noires sur les tiges"],
+                tooLittleWater: ["Feuilles molles et pendantes", "Bords qui brunissent"],
+                light: .medium,
+                placement: "Dans une pièce claire, loin du soleil direct ; elle supporte un coin moins lumineux.",
+                tooMuchLight: ["Feuilles pâles, délavées", "Taches brûlées"],
+                tooLittleLight: ["Panachure jaune qui disparaît", "Feuilles petites et espacées"],
+                watch: [
+                    PlantWatch(kind: .toxicity, text: "Toxique pour les chats et les chiens."),
+                    PlantWatch(kind: .temperature, text: "Au-dessus de 15 °C."),
+                ]
+            )
+        ),
+        HousePlantSample(
+            gbifKey: 11041822,
+            nickname: nil,
+            care: PlantCare(
+                waterPerMonthGrowing: 2, waterPerMonthResting: 1,
+                whenToWater: "Seulement quand la terre est sèche sur toute sa hauteur, sans jamais verser d'eau au cœur des feuilles.",
+                tooMuchWater: ["Base des feuilles molle et brune", "Feuilles qui se couchent"],
+                tooLittleWater: ["Feuilles ridées, plissées", "Pointes qui sèchent"],
+                light: .bright,
+                placement: "Près d'une fenêtre ; un peu de soleil direct ne la gêne pas.",
+                tooMuchLight: ["Feuilles jaunies, décolorées"],
+                tooLittleLight: ["Feuilles molles qui penchent", "Rayures qui pâlissent"],
+                watch: [
+                    PlantWatch(kind: .toxicity, text: "Toxique pour les chats et les chiens."),
+                    PlantWatch(kind: .repotting, text: "Rempotez seulement quand les racines déforment le pot."),
+                ]
+            )
         ),
     ]
 }

@@ -74,6 +74,7 @@ struct RootTabView: View {
     @State private var recipes: RecipeStore?
     @State private var knowledge: KnowledgeStore?
     @State private var speciesChat: SpeciesChatStore?
+    @State private var plants: HousePlantStore?
 
     private var current: AppSection {
         #if DEBUG
@@ -90,6 +91,7 @@ struct RootTabView: View {
     @Query(sort: \Recipe.sortIndex) private var previewRecipes: [Recipe]
     @Query(sort: \KnowledgeCard.createdAt, order: .reverse) private var previewCards: [KnowledgeCard]
     @Query(sort: \Sighting.capturedAt, order: .reverse) private var previewSightings: [Sighting]
+    @Query(sort: \HousePlant.createdAt) private var previewPlants: [HousePlant]
 
     private static let previewApps: [String: AppSection] = [
         "nature": .nature, "pastille": .nature, "capture": .nature,
@@ -112,12 +114,13 @@ struct RootTabView: View {
 
     var body: some View {
         Group {
-            if let scan, let recipes, let knowledge, let speciesChat {
+            if let scan, let recipes, let knowledge, let speciesChat, let plants {
                 content
                     .environment(scan)
                     .environment(recipes)
                     .environment(knowledge)
                     .environment(speciesChat)
+                    .environment(plants)
                     // Captures queued offline are identified whichever app is
                     // on screen when the connection comes back.
                     .task(id: connectivity.becameOnlineTick) { await scan.processQueue() }
@@ -146,6 +149,7 @@ struct RootTabView: View {
                         recipes = RecipeStore(context: context, keys: keys)
                         knowledge = KnowledgeStore(context: context, keys: keys)
                         speciesChat = SpeciesChatStore(context: context, keys: keys)
+                        plants = HousePlantStore(context: context, keys: keys)
                     }
             }
         }
@@ -235,7 +239,16 @@ struct RootTabView: View {
     #if DEBUG
     @ViewBuilder private func previewDestination(_ screen: String) -> some View {
         switch screen {
-        case "flore": DexView(realm: .plant)
+        case "flore": DexView(realm: .plant, startAtHome: false)
+        case "plantes": DexView(realm: .plant, startAtHome: true)
+        case "plante":
+            if let plant = previewPlants.first {
+                NavigationStack { PlantCareView(plant: plant) }
+            }
+        case "plante-discussion":
+            if let plant = previewPlants.first(where: { !$0.chat.isEmpty }) {
+                NavigationStack { PlantChatView(plant: plant) }
+            }
         case "carte": SightingsMapView()
         case "sans-position": UnlocatedSightingsView()
         case "journal": NavigationStack { JournalView() }

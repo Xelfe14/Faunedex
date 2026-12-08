@@ -6,8 +6,12 @@ import FlaunedexCore
 /// by country (natural-range unlock), and — for animals — by sub-group.
 struct DexView: View {
     let realm: Realm
+    /// Opens Flore on "Chez moi" (or on the species) whatever was left last.
+    var startAtHome: Bool? = nil
 
     @Query(sort: \Species.dexNumber) private var allSpecies: [Species]
+    /// Flore shows the plants at home instead of the species. Remembered.
+    @AppStorage("floraAtHome") private var atHome = false
     @State private var search = ""
     @State private var family: String?
     @State private var country: String?
@@ -35,39 +39,67 @@ struct DexView: View {
 
     private let columns = [GridItem(.adaptive(minimum: 158), spacing: 14)]
 
+    private var showsHome: Bool { realm == .plant && atHome }
+
     var body: some View {
         NavigationStack {
             Group {
-                if speciesInRealm.isEmpty {
-                    EmptyStateView(
-                        title: realm == .animal ? "Aucun animal" : "Aucune plante",
-                        systemImage: realm == .animal ? "pawprint" : "leaf"
-                    )
+                if showsHome {
+                    HousePlantsView()
                 } else {
-                    ScrollView {
-                        VStack(spacing: 14) {
-                            countRow
-                            filterBar
-                            LazyVGrid(columns: columns, spacing: 14) {
-                                ForEach(filtered) { species in
-                                    NavigationLink { SpeciesDetailView(species: species) } label: {
-                                        DexCard(species: species, accent: accent)
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                            }
-                            .padding(.horizontal)
-                            if filtered.isEmpty { noMatches }
-                        }
-                        .padding(.top, 4)
-                    }
+                    speciesGrid
+                        .searchable(text: $search, prompt: "Rechercher une espèce")
                 }
             }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if realm == .plant { floraSwitch }
+            }
             .canvasBackground()
-            .navigationTitle(realm == .animal ? "Faune" : "Flore")
-            .searchable(text: $search, prompt: "Rechercher une espèce")
+            .navigationTitle(realm == .animal ? "Faune" : (showsHome ? "Chez moi" : "Flore"))
         }
         .tint(accent)
+        .onAppear {
+            if let startAtHome { atHome = startAtHome }
+        }
+    }
+
+    /// Flore's two halves: the species found, and the plants at home.
+    private var floraSwitch: some View {
+        Picker("Flore", selection: $atHome.animation(.easeInOut(duration: 0.2))) {
+            Text("Espèces").tag(false)
+            Text("Chez moi").tag(true)
+        }
+        .pickerStyle(.segmented)
+        .padding(.horizontal)
+        .padding(.vertical, 8)
+        .background(Theme.canvas)
+    }
+
+    @ViewBuilder private var speciesGrid: some View {
+        if speciesInRealm.isEmpty {
+            EmptyStateView(
+                title: realm == .animal ? "Aucun animal" : "Aucune plante",
+                systemImage: realm == .animal ? "pawprint" : "leaf"
+            )
+        } else {
+            ScrollView {
+                VStack(spacing: 14) {
+                    countRow
+                    filterBar
+                    LazyVGrid(columns: columns, spacing: 14) {
+                        ForEach(filtered) { species in
+                            NavigationLink { SpeciesDetailView(species: species) } label: {
+                                DexCard(species: species, accent: accent)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal)
+                    if filtered.isEmpty { noMatches }
+                }
+                .padding(.top, 4)
+            }
+        }
     }
 
     private var countRow: some View {

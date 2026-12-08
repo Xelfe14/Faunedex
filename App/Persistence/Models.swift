@@ -468,6 +468,98 @@ final class KnowledgeCard {
     }
 }
 
+/// A plant at home, in Flore's "Chez moi": the photo taken of it, the species
+/// it was identified as (through the same queue as any capture, so it is in
+/// the collection too), its care card and a conversation about it.
+///
+/// CloudKit-safe on the same terms as the other models. The care card is held
+/// as plain fields rather than one value, like a recipe's content.
+@Model
+final class HousePlant {
+    var id: UUID = UUID()
+    /// A name of the owner's own ("Le monstera du salon"), else the species'.
+    var nickname: String?
+    /// The capture it came from, identified in the scan queue.
+    var sightingID: UUID?
+    var speciesKey: Int?
+    /// Copied from the species once known, so the card reads without it.
+    var scientificName: String?
+    var frenchName: String?
+    /// Its own copy of the photo, so removing the sighting keeps the plant's.
+    var photoRelativePath: String = ""
+    var createdAt: Date = Date.now
+
+    // MARK: Care card
+
+    var careWrittenAt: Date?
+    var waterPerMonthGrowing: Int = 0
+    var waterPerMonthResting: Int = 0
+    var whenToWater: String = ""
+    var tooMuchWater: [String] = []
+    var tooLittleWater: [String] = []
+    var lightRaw: String = PlantLight.bright.rawValue
+    var placement: String = ""
+    var tooMuchLight: [String] = []
+    var tooLittleLight: [String] = []
+    var watch: [PlantWatch] = []
+
+    // MARK: Conversation
+
+    var chat: [ChatTurn] = []
+    /// The photos sent in it, by the message they went with.
+    var chatPhotos: [ChatPhoto] = []
+
+    init(id: UUID = UUID(), sightingID: UUID?, photoRelativePath: String) {
+        self.id = id
+        self.sightingID = sightingID
+        self.photoRelativePath = photoRelativePath
+    }
+
+    var displayName: String {
+        if let nickname, !nickname.trimmingCharacters(in: .whitespaces).isEmpty { return nickname }
+        return frenchName ?? scientificName ?? "Nouvelle plante"
+    }
+
+    var light: PlantLight { PlantLight(rawValue: lightRaw) ?? .bright }
+
+    var care: PlantCare? {
+        get {
+            guard careWrittenAt != nil else { return nil }
+            return PlantCare(waterPerMonthGrowing: waterPerMonthGrowing, waterPerMonthResting: waterPerMonthResting,
+                             whenToWater: whenToWater, tooMuchWater: tooMuchWater, tooLittleWater: tooLittleWater,
+                             light: light, placement: placement, tooMuchLight: tooMuchLight,
+                             tooLittleLight: tooLittleLight, watch: watch)
+        }
+        set {
+            guard let care = newValue else {
+                careWrittenAt = nil
+                return
+            }
+            waterPerMonthGrowing = care.waterPerMonthGrowing
+            waterPerMonthResting = care.waterPerMonthResting
+            whenToWater = care.whenToWater
+            tooMuchWater = care.tooMuchWater
+            tooLittleWater = care.tooLittleWater
+            lightRaw = care.light.rawValue
+            placement = care.placement
+            tooMuchLight = care.tooMuchLight
+            tooLittleLight = care.tooLittleLight
+            watch = care.watch
+            careWrittenAt = .now
+        }
+    }
+
+    /// Waterings a month now: the growing season runs April to September.
+    func waterPerMonth(at date: Date = .now) -> Int {
+        let month = Calendar.current.component(.month, from: date)
+        return (4...9).contains(month) ? waterPerMonthGrowing : waterPerMonthResting
+    }
+
+    func photos(of turn: ChatTurn) -> [ChatPhoto] {
+        chatPhotos.filter { $0.messageID == turn.id }
+    }
+}
+
 /// A shelf of the Savoirs collection, which the learner names, decorates and
 /// orders as they like.
 ///

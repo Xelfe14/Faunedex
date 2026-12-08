@@ -9,6 +9,11 @@ switch away and back.
 field, and Google **Gemini** identifies it and writes a readable French card (a *spécificité* + a
 *fun fact*). Each find joins a growing, map-backed, filterable collection, and photographing a
 species **anywhere** unlocks it across **every European country in its natural range**.
+Flore has a second half, **Chez moi**: the plants at home, side by side. Photograph one and it is
+identified and joins the collection like any find, and Gemini writes its care card, short and to
+the point: waterings a month (growing season and rest), when to water, the signs of too much and
+too little water and light, and what to watch. Open a plant to talk about it with a gardener who
+sees its photo, and send your own ("les feuilles jaunissent, pourquoi ?").
 
 **Cuisine** is a recipe bank. Ask Gemini for a dish and get it back with a real photograph, its
 ingredients, and step-by-step instructions, with every amount in grams, millilitres and degrees
@@ -47,12 +52,13 @@ Flaunedex/
 │  │   │   ├─ Saisons/          the seasonal calendar (generated from ADEME and Interfel data)
 │  │   │   └─ Impact/           ingredient matching and recipe carbon footprints
 │  │   ├─ Savoirs/            The teacher, the card written from kept passages, review scheduler
+│  │   ├─ Plants/             A house plant's care card (prompt, schema, parser) and its gardener
 │  │   ├─ Media/              EXIF GPS tagging, and the GPS-free copy sent to Gemini
 │  │   └─ Networking/
-│  └─ Tests/FlaunedexCoreTests/  300 tests, run with `swift test` (no Xcode needed)
+│  └─ Tests/FlaunedexCoreTests/  311 tests, run with `swift test` (no Xcode needed)
 ├─ App/                      The iOS app (SwiftUI, SwiftData, AVFoundation, MapKit, CloudKit)
 │  ├─ FlaunedexApp.swift
-│  ├─ Persistence/           SwiftData models (Species, Sighting, Recipe, KnowledgeCard)
+│  ├─ Persistence/           SwiftData models (Species, Sighting, HousePlant, Recipe, KnowledgeCard)
 │  ├─ Services/              Camera, location, geocoding, keychain, scan queue, recipe and card stores
 │  └─ Features/              The screens: home and tab bars, then Features/Cuisine/ and Features/Savoirs/
 ├─ project.yml               XcodeGen project definition
@@ -101,19 +107,20 @@ open -a Xcode Flaunedex.xcodeproj
 
 ### Try it without an API key
 
-Debug builds accept launch arguments that seed four real species (with live
+Debug builds accept launch arguments that seed real species (with live
 Wikimedia images) so you can explore the UI immediately:
 
 ```bash
 xcrun simctl launch booted com.taddeocarpinelli.flaunedex -seedSampleData
 ```
 
-That seeds four species, three recipes and four knowledge cards (the first with its conversation and
-kept passages), with live Wikimedia images.
+That seeds seven species, three plants at home (the first with a conversation and a photo), three
+recipes and four knowledge cards (the first with its conversation and kept passages), with live
+Wikimedia images.
 
 Add `-previewSpeciesDetail` or `-previewRecipeDetail` to open a card directly, or `-previewScreen`
 with one of `nature cuisine savoirs reviser pastille` (the whole app, switcher included) or `faune
-flore carte sans-position journal stats decouvertes reglages demander propositions dictee dictee-vide
+flore plantes plante plante-discussion carte sans-position journal stats decouvertes reglages demander propositions dictee dictee-vide
 saisons produit impact fiches fiche apprendre rubriques nouvelle-rubrique` (one screen) to jump to it. Set these under **Product → Scheme → Edit Scheme → Arguments** to
 use them from Xcode. They are compiled out of Release builds.
 
@@ -302,9 +309,10 @@ is planned for a future version.
 
 ## Status
 
-- ✅ `FlaunedexCore` — **249 passing tests** (`cd Core && swift test`), including a real EXIF-GPS
+- ✅ `FlaunedexCore` — **311 passing tests** (`cd Core && swift test`), including a real EXIF-GPS
   round-trip, the GPS-free upload copy, the natural-range unlock rules, the recipe text round trip,
   the season statuses and ingredient footprints, the knowledge card parser and the review schedule,
+  the plant care card parser and the photos sent with each turn of a plant conversation,
   and both pipelines driven end to end over a scripted transport (so the wiring, the error statuses
   and the graceful degradations are exercised without an API key).
 - ✅ Builds with **Xcode 26** (the iOS 26 SDK App Store Connect requires) on every push, in GitHub

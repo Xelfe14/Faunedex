@@ -152,12 +152,9 @@ jobs:
           shoot 6-dictee -previewScreen dictee
           shoot 7-dictee-vide -previewScreen dictee-vide
           shoot 8-discussion -previewScreen discussion
-          # The empty dictation again, last, then once more later: tells a slow
-          # first frame from a screen that never draws.
-          shoot 9-dictee-vide-bis -previewScreen dictee-vide
-          sleep 20
-          xcrun simctl io "$UDID" screenshot "screenshots/9-dictee-vide-27s.png"
-          xcrun simctl spawn "$UDID" launchctl list | grep -i flaunedex || echo "Flaunedex is no longer running"
+          shoot 9-plantes -previewScreen plantes
+          shoot 10-plante -previewScreen plante
+          shoot 11-plante-discussion -previewScreen plante-discussion
 
       - name: Keep the screenshots
         if: always()

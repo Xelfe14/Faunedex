@@ -47,14 +47,37 @@ public struct GeminiReply: Sendable, Equatable {
     }
 }
 
+/// A photo sent inline with a message.
+public struct InlineImage: Sendable, Equatable {
+    public var base64: String
+    public var mimeType: String
+
+    public init(base64: String, mimeType: String = "image/jpeg") {
+        self.base64 = base64
+        self.mimeType = mimeType
+    }
+
+    var part: JSONValue {
+        .obj([("inlineData", .obj([("mimeType", .str(mimeType)), ("data", .str(base64))]))])
+    }
+}
+
 /// A conversation as Gemini's `contents`: the turns so far, in order, then the
 /// new question. `leading` parts (a briefing, a photo) open the first user turn;
 /// a model turn carries its thought signature back.
 public enum GeminiConversation {
-    public static func contents(history: [ChatTurn], question: String, leading: [JSONValue] = []) -> [JSONValue] {
-        let turns = history + [ChatTurn(role: .user, text: question)]
+    /// `images` are photos sent with earlier user turns, by turn id, and
+    /// `questionImages` those sent with the question; each goes just before
+    /// the text it came with.
+    public static func contents(history: [ChatTurn], question: String, leading: [JSONValue] = [],
+                                images: [UUID: [InlineImage]] = [:],
+                                questionImages: [InlineImage] = []) -> [JSONValue] {
+        let ask = ChatTurn(role: .user, text: question)
+        let turns = history + [ask]
         return turns.enumerated().map { index, turn in
             var parts: [JSONValue] = index == 0 ? leading : []
+            let attached = turn.id == ask.id ? questionImages : (turn.role == .user ? images[turn.id] ?? [] : [])
+            parts += attached.map(\.part)
             var text: [(String, JSONValue)] = [("text", .str(turn.text))]
             if turn.role == .model, let signature = turn.thoughtSignature {
                 text.append(("thoughtSignature", .str(signature)))
