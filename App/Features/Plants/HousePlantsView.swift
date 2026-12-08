@@ -103,9 +103,12 @@ struct PlantTile: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            PlantPhoto(plant: plant)
+            // The frame is set first and the photo laid over it: a wide photo
+            // filling a fixed height would otherwise widen the tile.
+            Color.clear
                 .frame(height: 132)
                 .frame(maxWidth: .infinity)
+                .overlay { PlantPhoto(plant: plant) }
                 .clipped()
                 .overlay(alignment: .topTrailing) { stageBadge.padding(8) }
 
@@ -128,6 +131,7 @@ struct PlantTile: View {
             .padding(10)
         }
         .cardSurface()
+        .contentShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 

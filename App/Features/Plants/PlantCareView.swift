@@ -113,9 +113,10 @@ struct PlantCareView: View {
     // MARK: Parts
 
     private var hero: some View {
-        PlantPhoto(plant: plant)
+        Color.clear
             .frame(height: 240)
             .frame(maxWidth: .infinity)
+            .overlay { PlantPhoto(plant: plant) }
             .overlay {
                 LinearGradient(colors: [.clear, .black.opacity(0.45)], startPoint: .center, endPoint: .bottom)
                     .allowsHitTesting(false)

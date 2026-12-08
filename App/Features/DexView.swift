@@ -55,7 +55,7 @@ struct DexView: View {
                 if realm == .plant { floraSwitch }
             }
             .canvasBackground()
-            .navigationTitle(realm == .animal ? "Faune" : (showsHome ? "Chez moi" : "Flore"))
+            .navigationTitle(realm == .animal ? "Faune" : "Flore")
         }
         .tint(accent)
         .onAppear {
@@ -183,10 +183,15 @@ private struct DexCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ZStack(alignment: .topLeading) {
-                RemoteImage(urlString: species.referenceThumbURLString ?? species.referenceImageURLString,
-                            symbol: species.realm == .plant ? "leaf.fill" : "pawprint.fill")
+                // The frame first, the picture over it: a wide picture filling
+                // a fixed height would otherwise widen the card.
+                Color.clear
                     .frame(height: 124)
                     .frame(maxWidth: .infinity)
+                    .overlay {
+                        RemoteImage(urlString: species.referenceThumbURLString ?? species.referenceImageURLString,
+                                    symbol: species.realm == .plant ? "leaf.fill" : "pawprint.fill")
+                    }
                     .clipped()
 
                 DexNumber(number: species.dexNumber, tint: accent, onPhoto: true)
@@ -223,5 +228,6 @@ private struct DexCard: View {
             .padding(10)
         }
         .cardSurface()
+        .contentShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
     }
 }

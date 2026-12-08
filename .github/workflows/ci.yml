@@ -155,6 +155,7 @@ jobs:
           shoot 9-plantes -previewScreen plantes
           shoot 10-plante -previewScreen plante
           shoot 11-plante-discussion -previewScreen plante-discussion
+          shoot 12-flore -previewScreen flore
 
       - name: Keep the screenshots
         if: always()
